@@ -1276,6 +1276,12 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   - `pytest tests -q -rs --cov=app --cov-fail-under=80` → **`137 passed, 0 failed, 0 skipped`** (`137.46s`), cobertura global **`82.27%`** (`3,829` stmts, `679` miss — `>=80%`).
   - `coverage report --include="app/pos_ventas/*" --fail-under=90` → **`97%`** (`119` stmts, `4` miss — `>=90%`).
 - **Controles estáticos e higiene:** `ruff check` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 153 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
-- **Estado:** `S4-3A` completada localmente y lista para commit, push y certificación CI; `S4-3` permanece abierta hasta completar `S4-3B` y `S4-3C`.
+
+### Certificación CI y cierre formal de S4-3A
+
+- **CI:** [Run `#46518824589`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/46518824589), ejecutada sobre el commit `5ef924f`, concluyó **`completed / success`** el 2026-11-30.
+- **Backend (`job/142201689282`):** pasaron Ruff, compilación, `import-linter`, migraciones PostgreSQL/Alembic, suite con cobertura (`>=80%` global / `>=90%` `pos_ventas`), carga de `coverage.xml` y recorrido E2E.
+- **Frontend (`job/142201688848`):** pasaron Voice FSM, build de producción, Playwright móvil `360 × 800`, Lighthouse accesibilidad `>=90` y carga de evidencia móvil.
+- **Estado:** `S4-3A` queda certificada y cerrada; `S4-3` permanece abierta hasta completar `S4-3B` (`dashboard`/`reportes`) y `S4-3C` (`agente`).
 
 > **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**
