@@ -6,11 +6,13 @@ from uuid import UUID
 import bcrypt
 import jwt
 from fastapi import HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
 from app.auth_tenancy.api.contracts import (
     AuthTokenDTO,
+    CompanyAdminDTO,
     CompanyDetailDTO,
     CompanySummaryDTO,
     UserAccountDTO,
@@ -505,3 +507,90 @@ def toggle_cashier_status(
     db.commit()
     db.refresh(cajero)
     return _to_user_account(cajero)
+
+
+def _get_company_admin_or_404(empresa_id: UUID, db: Session) -> models.Empresa:
+    """Fetch any company (active or inactive) for superadmin administration."""
+    empresa = db.query(models.Empresa).filter(models.Empresa.id == empresa_id).first()
+    if not empresa:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Empresa no encontrada",
+        )
+    return empresa
+
+
+def list_companies_admin(db: Session) -> list[CompanyAdminDTO]:
+    """List all companies (including inactive) with aggregated user counts."""
+    counts = dict(
+        db.query(models.Usuario.empresa_id, func.count(models.Usuario.id))
+        .group_by(models.Usuario.empresa_id)
+        .all()
+    )
+    empresas = db.query(models.Empresa).order_by(models.Empresa.created_at.desc()).all()
+    return [
+        CompanyAdminDTO(
+            id=empresa.id,
+            nombre_comercial=empresa.nombre_comercial,
+            nit_o_cedula=empresa.nit_o_cedula,
+            plan=empresa.plan.value if empresa.plan else "basic",
+            is_active=empresa.is_active,
+            trial_expires_at=empresa.trial_expires_at,
+            total_usuarios=counts.get(empresa.id, 0),
+        )
+        for empresa in empresas
+    ]
+
+
+def update_company_trial_admin(
+    empresa_id: UUID,
+    trial_expires_at: datetime | None,
+    db: Session,
+) -> CompanyDetailDTO:
+    """Update trial expiration date for any company without active-only filtering."""
+    empresa = _get_company_admin_or_404(empresa_id=empresa_id, db=db)
+    empresa.trial_expires_at = trial_expires_at
+    db.commit()
+    db.refresh(empresa)
+    return _to_company_detail(empresa)
+
+
+def update_company_status_admin(
+    empresa_id: UUID,
+    is_active: bool,
+    db: Session,
+) -> CompanyDetailDTO:
+    """Update active flag for any company without active-only filtering."""
+    empresa = _get_company_admin_or_404(empresa_id=empresa_id, db=db)
+    empresa.is_active = is_active
+    db.commit()
+    db.refresh(empresa)
+    return _to_company_detail(empresa)
+
+
+def update_company_plan_admin(
+    empresa_id: UUID,
+    plan: str,
+    db: Session,
+) -> CompanyDetailDTO:
+    """Validate plan enum first and update the subscription plan atomically."""
+    try:
+        nuevo_plan = models.PlanEmpresa(plan)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Plan inválido. Valores permitidos: {[p.value for p in models.PlanEmpresa]}",
+        ) from exc
+
+    empresa = _get_company_admin_or_404(empresa_id=empresa_id, db=db)
+    empresa.plan = nuevo_plan
+    db.commit()
+    db.refresh(empresa)
+    return _to_company_detail(empresa)
+
+
+def deactivate_company_admin(empresa_id: UUID, db: Session) -> None:
+    """Logically deactivate a company by setting is_active=False."""
+    empresa = _get_company_admin_or_404(empresa_id=empresa_id, db=db)
+    empresa.is_active = False
+    db.commit()

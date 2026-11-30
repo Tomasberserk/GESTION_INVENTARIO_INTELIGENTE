@@ -48,7 +48,7 @@ def test_dat03_cross_module_callers_use_only_public_auth_tenancy_facade():
         REPO_ROOT / "app" / "dependencies.py",
         REPO_ROOT / "app" / "services" / "producto_service.py",
         REPO_ROOT / "app" / "services" / "venta_service.py",
-        REPO_ROOT / "app" / "routers" / "soporte.py",
+        REPO_ROOT / "app" / "soporte_crm" / "internal" / "service.py",
         REPO_ROOT / "app" / "services" / "agente" / "agent_orchestrator.py",
     ]
 

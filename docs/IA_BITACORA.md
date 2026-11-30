@@ -1251,3 +1251,31 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Decisión:** los criterios verificables de S4-2 quedan certificados; el siguiente trabajo vigente es S4-3.
 
 > **La IA asistió en análisis, implementación y pruebas; las decisiones y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-11-30 — S4-3A: Migración de routers `soporte` y `superadmin` a `SoporteCrmFacade` y `AuthTenancyFacade`
+
+### Alcance implementado (sin modificar `app/models.py`, migraciones, frontend, `.importlinter`, ADRs ni routers `dashboard`/`reportes`/`agente`)
+
+- **Contratos inmutables añadidos (`@dataclass(frozen=True)`):**
+  - `app/soporte_crm/api/contracts.py` y `api/__init__.py`: `TicketMessageDTO`, `TicketSummaryDTO` (ampliado con `created_at` y `updated_at`), `TicketDetailDTO`, `UpgradeRequestDTO` y `MessageAckDTO`.
+  - `app/auth_tenancy/api/contracts.py` y `api/__init__.py`: `CompanyAdminDTO` (resumen superadmin con `total_usuarios`).
+- **Servicios internos y fachadas públicas:**
+  - `app/soporte_crm/internal/service.py` + `app/soporte_crm/api/facade.py`: implementados y expuestos `crear_ticket`, `listar_tickets_empresa`, `obtener_ticket`, `solicitar_upgrade_pro`, `responder_ticket_usuario`, `listar_todos_tickets` y `responder_ticket_superadmin`, conservando validación de empresa activa vía `AuthTenancyFacade.ensure_active_company()` (`404` uniforme anti-enumeración) y la idempotencia `409` en solicitudes de upgrade.
+  - `app/auth_tenancy/internal/service.py` + `app/auth_tenancy/api/facade.py`: implementados y expuestos `listar_empresas_admin` (`GROUP BY` sin filtro active-only), `actualizar_trial_admin`, `actualizar_estado_admin`, `actualizar_plan_admin` (validación previa y atómica de `PlanEmpresa` con HTTP `400`) y `desactivar_empresa_admin` (borrado lógico `is_active = False`).
+- **Routers migrados (`app/routers/soporte.py`, `app/routers/superadmin.py`):**
+  - `0` imports de `app.models`, `app.services` o `*.internal` y `0` llamadas directas `db.query/add/commit/delete/flush/execute`; contratos HTTP, RBAC, verificación de `x-superadmin-key` y mensajes en español preservados sin cambios.
+  - Sincronizados los guards AST de `S3-4` y `DAT-03` (`tests/module_integration/test_s3_4_tenancy_facade_validation.py` y `test_dat03_tenancy_isolation.py`) para verificar el uso de `AuthTenancyFacade` en `app/soporte_crm/internal/service.py`.
+
+### Evidencia TDD RED → GREEN, cobertura y controles estáticos
+
+- **TDD RED (antes de producción):** `pytest tests/module_integration/test_s4_3a_soporte_superadmin_routers_facade.py -v` → **`3 failed, 5 passed`** (`RED_EXIT=1`).
+- **TDD GREEN + regresión dirigida:** `pytest tests/test_soporte_crm.py tests/test_fase2_backend_rbac.py tests/test_adversarial_break_system.py tests/module_integration/test_s4_3a_soporte_superadmin_routers_facade.py -v` → **`34 passed`** (`8 passed` en `S4-3A`, exit `0`).
+- **Suite completa y compuertas de cobertura:**
+  - `pytest tests -q -rs --cov=app --cov-fail-under=80` → **`137 passed, 0 failed, 0 skipped`** (`137.46s`), cobertura global **`82.27%`** (`3,829` stmts, `679` miss — `>=80%`).
+  - `coverage report --include="app/pos_ventas/*" --fail-under=90` → **`97%`** (`119` stmts, `4` miss — `>=90%`).
+- **Controles estáticos e higiene:** `ruff check` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 153 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
+- **Estado:** `S4-3A` completada localmente y lista para commit, push y certificación CI; `S4-3` permanece abierta hasta completar `S4-3B` y `S4-3C`.
+
+> **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**

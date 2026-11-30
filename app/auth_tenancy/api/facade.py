@@ -1,10 +1,12 @@
 """Public facade for auth_tenancy bounded context."""
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from app.auth_tenancy.api.contracts import (
     AuthTokenDTO,
+    CompanyAdminDTO,
     CompanyDetailDTO,
     CompanySummaryDTO,
     UserAccountDTO,
@@ -129,3 +131,52 @@ class AuthTenancyFacade:
             nuevo_estado=nuevo_estado,
             db=db,
         )
+
+    @staticmethod
+    def listar_empresas_admin(db: Session) -> list[CompanyAdminDTO]:
+        """List all companies (active and inactive) with aggregated user counts."""
+        return _internal_service.list_companies_admin(db=db)
+
+    @staticmethod
+    def actualizar_trial_admin(
+        empresa_id: UUID,
+        trial_expires_at: datetime | None,
+        db: Session,
+    ) -> CompanyDetailDTO:
+        """Update trial expiration date for any company (active or inactive)."""
+        return _internal_service.update_company_trial_admin(
+            empresa_id=empresa_id,
+            trial_expires_at=trial_expires_at,
+            db=db,
+        )
+
+    @staticmethod
+    def actualizar_estado_admin(
+        empresa_id: UUID,
+        is_active: bool,
+        db: Session,
+    ) -> CompanyDetailDTO:
+        """Update active status for any company (active or inactive)."""
+        return _internal_service.update_company_status_admin(
+            empresa_id=empresa_id,
+            is_active=is_active,
+            db=db,
+        )
+
+    @staticmethod
+    def actualizar_plan_admin(
+        empresa_id: UUID,
+        plan: str,
+        db: Session,
+    ) -> CompanyDetailDTO:
+        """Validate and update subscription plan for any company."""
+        return _internal_service.update_company_plan_admin(
+            empresa_id=empresa_id,
+            plan=plan,
+            db=db,
+        )
+
+    @staticmethod
+    def desactivar_empresa_admin(empresa_id: UUID, db: Session) -> None:
+        """Soft-delete a company by setting is_active=False."""
+        _internal_service.deactivate_company_admin(empresa_id=empresa_id, db=db)

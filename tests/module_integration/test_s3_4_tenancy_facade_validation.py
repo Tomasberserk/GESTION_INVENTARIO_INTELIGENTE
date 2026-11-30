@@ -76,15 +76,15 @@ def test_business_modules_use_public_facade_only_and_never_import_auth_internals
     intervened_files = [
         REPO_ROOT / "app" / "services" / "producto_service.py",
         REPO_ROOT / "app" / "services" / "venta_service.py",
-        REPO_ROOT / "app" / "routers" / "soporte.py",
+        REPO_ROOT / "app" / "soporte_crm" / "internal" / "service.py",
         REPO_ROOT / "app" / "services" / "agente" / "agent_orchestrator.py",
         REPO_ROOT / "app" / "dependencies.py",
     ]
     no_direct_empresa_files = {
-        "producto_service.py",
-        "venta_service.py",
-        "soporte.py",
-        "agent_orchestrator.py",
+        REPO_ROOT / "app" / "services" / "producto_service.py",
+        REPO_ROOT / "app" / "services" / "venta_service.py",
+        REPO_ROOT / "app" / "soporte_crm" / "internal" / "service.py",
+        REPO_ROOT / "app" / "services" / "agente" / "agent_orchestrator.py",
     }
 
     for file_path in intervened_files:
@@ -109,7 +109,7 @@ def test_business_modules_use_public_facade_only_and_never_import_auth_internals
         assert imports_public_facade, (
             f"{file_path.name} must import AuthTenancyFacade from app.auth_tenancy.api.facade"
         )
-        if file_path.name in no_direct_empresa_files:
+        if file_path in no_direct_empresa_files:
             assert "models.Empresa" not in source, (
                 f"{file_path.name} still queries models.Empresa directly"
             )

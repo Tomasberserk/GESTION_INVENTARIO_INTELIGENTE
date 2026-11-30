@@ -1,3 +1,4 @@
+"""HTTP router for SuperAdmin company and support administration."""
 import os
 import secrets
 from uuid import UUID
@@ -5,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app import models
+from app.auth_tenancy.api import AuthTenancyFacade
 from app.database import get_db
 from app.schemas.soporte import (
     ActualizarEstado,
@@ -15,6 +16,7 @@ from app.schemas.soporte import (
     TicketListOut,
     TicketResponder,
 )
+from app.soporte_crm.api import SoporteCrmFacade
 
 router = APIRouter(prefix="/superadmin", tags=["SuperAdmin"])
 
@@ -41,30 +43,7 @@ def listar_empresas(
     Requiere header x-superadmin-key.
     Optimizado: usa GROUP BY en vez de N+1 queries.
     """
-    from sqlalchemy import func
-
-    # Single aggregated query for user counts per empresa
-    counts = dict(
-        db.query(models.Usuario.empresa_id, func.count(models.Usuario.id))
-        .group_by(models.Usuario.empresa_id)
-        .all()
-    )
-
-    # Single query for all empresas
-    empresas = db.query(models.Empresa).order_by(models.Empresa.created_at.desc()).all()
-
-    return [
-        EmpresaAdminOut(
-            id=e.id,
-            nombre_comercial=e.nombre_comercial,
-            nit_o_cedula=e.nit_o_cedula,
-            plan=e.plan.value if e.plan else "basic",
-            is_active=e.is_active,
-            trial_expires_at=e.trial_expires_at,
-            total_usuarios=counts.get(e.id, 0),
-        )
-        for e in empresas
-    ]
+    return AuthTenancyFacade.listar_empresas_admin(db=db)
 
 
 @router.put("/empresas/{empresa_id}/trial")
@@ -77,11 +56,11 @@ def actualizar_trial(
     """
     Actualiza la fecha de expiración del trial de una empresa.
     """
-    empresa = db.query(models.Empresa).filter(models.Empresa.id == empresa_id).first()
-    if not empresa:
-        raise HTTPException(status_code=404, detail="Empresa no encontrada")
-    empresa.trial_expires_at = data.trial_expires_at
-    db.commit()
+    empresa = AuthTenancyFacade.actualizar_trial_admin(
+        empresa_id=empresa_id,
+        trial_expires_at=data.trial_expires_at,
+        db=db,
+    )
     return {"mensaje": "Trial actualizado", "trial_expires_at": empresa.trial_expires_at}
 
 
@@ -95,11 +74,11 @@ def actualizar_estado(
     """
     Actualiza el estado is_active de una empresa.
     """
-    empresa = db.query(models.Empresa).filter(models.Empresa.id == empresa_id).first()
-    if not empresa:
-        raise HTTPException(status_code=404, detail="Empresa no encontrada")
-    empresa.is_active = data.is_active
-    db.commit()
+    empresa = AuthTenancyFacade.actualizar_estado_admin(
+        empresa_id=empresa_id,
+        is_active=data.is_active,
+        db=db,
+    )
     return {"mensaje": "Estado actualizado", "is_active": empresa.is_active}
 
 
@@ -114,20 +93,12 @@ def actualizar_plan(
     Cambia el plan de una empresa (basic / medium / premium).
     Activa/desactiva los módulos ERP en el frontend automáticamente.
     """
-    from app.models import PlanEmpresa
-    try:
-        nuevo_plan = PlanEmpresa(data.plan)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Plan inválido. Valores permitidos: {[p.value for p in PlanEmpresa]}",
-        ) from exc
-    empresa = db.query(models.Empresa).filter(models.Empresa.id == empresa_id).first()
-    if not empresa:
-        raise HTTPException(status_code=404, detail="Empresa no encontrada")
-    empresa.plan = nuevo_plan
-    db.commit()
-    return {"mensaje": "Plan actualizado", "plan": empresa.plan.value}
+    empresa = AuthTenancyFacade.actualizar_plan_admin(
+        empresa_id=empresa_id,
+        plan=data.plan,
+        db=db,
+    )
+    return {"mensaje": "Plan actualizado", "plan": empresa.plan}
 
 
 @router.get("/tickets", response_model=list[TicketListOut])
@@ -138,12 +109,7 @@ def listar_todos_tickets(
     """
     Lista todos los tickets de soporte activos (soft delete).
     """
-    return (
-        db.query(models.SoporteTicket)
-        .filter(models.SoporteTicket.is_active.is_(True))
-        .order_by(models.SoporteTicket.updated_at.desc())
-        .all()
-    )
+    return SoporteCrmFacade.listar_todos_tickets(db=db)
 
 
 @router.delete("/empresas/{empresa_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -152,11 +118,7 @@ def eliminar_empresa(
     db: Session = Depends(get_db),
     _: None = Depends(_check_superadmin),
 ):
-    empresa = db.query(models.Empresa).filter(models.Empresa.id == empresa_id).first()
-    if not empresa:
-        raise HTTPException(status_code=404, detail="Empresa no encontrada")
-    empresa.is_active = False
-    db.commit()
+    AuthTenancyFacade.desactivar_empresa_admin(empresa_id=empresa_id, db=db)
 
 
 @router.post("/tickets/{ticket_id}/responder")
@@ -170,20 +132,9 @@ def responder_ticket(
     Responde un ticket de soporte desde el superadmin.
     Registra el mensaje como SUPERADMIN y marca el ticket como RESPONDIDO.
     """
-    ticket = db.query(models.SoporteTicket).filter(
-        models.SoporteTicket.id == ticket_id,
-        models.SoporteTicket.is_active.is_(True),
-    ).first()
-    if not ticket:
-        raise HTTPException(status_code=404, detail="Ticket no encontrado")
-
-    mensaje = models.SoporteMensaje(
+    resultado = SoporteCrmFacade.responder_ticket_superadmin(
         ticket_id=ticket_id,
-        remitente_rol=models.RemitenteRol.SUPERADMIN,
-        remitente_email="soporte@gestionneiva.com",
-        mensaje=data.mensaje,
+        data=data,
+        db=db,
     )
-    ticket.estado = models.EstadoTicket.RESPONDIDO
-    db.add(mensaje)
-    db.commit()
-    return {"mensaje": "Respuesta enviada"}
+    return {"mensaje": resultado.mensaje}

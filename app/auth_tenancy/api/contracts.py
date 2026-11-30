@@ -29,6 +29,19 @@ class CompanyDetailDTO:
 
 
 @dataclass(frozen=True)
+class CompanyAdminDTO:
+    """Immutable superadmin company overview including user count."""
+
+    id: UUID
+    nombre_comercial: str
+    nit_o_cedula: str
+    plan: str
+    is_active: bool
+    trial_expires_at: datetime | None
+    total_usuarios: int
+
+
+@dataclass(frozen=True)
 class UserSummaryDTO:
     """Public user snapshot exposed across module boundaries."""
 
