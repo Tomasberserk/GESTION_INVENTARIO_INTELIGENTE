@@ -1243,4 +1243,11 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 150 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
 - **Observación de margen de cobertura:** al quedar aún los servicios heredados en `app/services/` sin retirar hasta `S4-3`/`S4-4`, la cobertura global se ubica en `80.94%` (`+0.94%` sobre el umbral `80%`); retirar/consolidar dichos servicios legados en `S4-3`/`S4-4` ampliará nuevamente el margen.
 
+### Certificación CI y cierre formal
+
+- **CI:** [Run `#46487526755`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/46487526755), ejecutada sobre el commit `76c8f1d`, concluyó `completed / success` el 2026-11-30.
+- **Backend:** pasaron PostgreSQL/Alembic, Ruff, compilación, import-linter, suite con cobertura, carga del artefacto `backend-coverage-xml` y el recorrido E2E.
+- **Frontend:** pasaron Voice FSM, build de producción, Playwright de viewport móvil `360 × 800`, Lighthouse de accesibilidad y carga de evidencia móvil.
+- **Decisión:** los criterios verificables de S4-2 quedan certificados; el siguiente trabajo vigente es S4-3.
+
 > **La IA asistió en análisis, implementación y pruebas; las decisiones y validación final corresponden al equipo humano.**
