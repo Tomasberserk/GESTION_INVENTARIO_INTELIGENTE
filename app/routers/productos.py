@@ -1,11 +1,13 @@
+"""Product catalog HTTP routes routed exclusively through InventarioFacade."""
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app import models
 from app.database import get_db
 from app.dependencies import get_current_user, get_current_user_admin
+from app.inventario.api import InventarioFacade
 from app.schemas.producto import (
     InventarioAdminRespuesta,
     InventarioCajeroRespuesta,
@@ -15,20 +17,25 @@ from app.schemas.producto import (
     ProductoCrear,
     ProductoRespuesta,
 )
-from app.services import producto_service
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
+
+
+def _is_admin(current_user: Any) -> bool:
+    role_val = getattr(current_user.rol, "value", current_user.rol)
+    return str(role_val) == "admin"
 
 
 @router.post("", response_model=ProductoAdminOut, status_code=status.HTTP_201_CREATED)
 def crear_producto(
     data: ProductoCrear,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user_admin),
+    current_user: Any = Depends(get_current_user_admin),
 ):
     # empresa_id always comes from verified JWT to prevent multi-tenant spoofing
-    return producto_service.crear_producto(
-        data.model_copy(update={"empresa_id": current_user.empresa_id}), db
+    return InventarioFacade.crear_producto(
+        data=data.model_copy(update={"empresa_id": current_user.empresa_id}),
+        db=db,
     )
 
 
@@ -37,20 +44,23 @@ def listar_productos(
     page: int = Query(1, ge=1, description="Page number (1-indexed)"),
     limit: int = Query(100, ge=1, le=100, description="Items per page (max 100)"),
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user),
+    current_user: Any = Depends(get_current_user),
 ):
-    res = producto_service.obtener_productos_empresa(current_user.empresa_id, db)
+    res = InventarioFacade.listar_productos_empresa(
+        empresa_id=current_user.empresa_id,
+        db=db,
+    )
     offset = (page - 1) * limit
-    items = res["inventario"][offset : offset + limit]
-    if current_user.rol == models.RolUsuario.ADMIN:
+    items = res.inventario[offset : offset + limit]
+    if _is_admin(current_user):
         return InventarioAdminRespuesta(
-            tienda=res["tienda"],
-            total_items=res["total_items"],
+            tienda=res.tienda,
+            total_items=res.total_items,
             inventario=[ProductoAdminOut.model_validate(p) for p in items],
         )
     return InventarioCajeroRespuesta(
-        tienda=res["tienda"],
-        total_items=res["total_items"],
+        tienda=res.tienda,
+        total_items=res.total_items,
         inventario=[ProductoCajeroOut.model_validate(p) for p in items],
     )
 
@@ -59,12 +69,14 @@ def listar_productos(
 def obtener_producto(
     producto_id: UUID,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user),
+    current_user: Any = Depends(get_current_user),
 ):
-    producto = producto_service.obtener_producto_por_id(
-        producto_id, current_user.empresa_id, db
+    producto = InventarioFacade.obtener_producto(
+        producto_id=producto_id,
+        empresa_id=current_user.empresa_id,
+        db=db,
     )
-    if current_user.rol == models.RolUsuario.ADMIN:
+    if _is_admin(current_user):
         return ProductoAdminOut.model_validate(producto)
     return ProductoCajeroOut.model_validate(producto)
 
@@ -74,10 +86,13 @@ def actualizar_producto(
     producto_id: UUID,
     data: ProductoActualizar,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user_admin),
+    current_user: Any = Depends(get_current_user_admin),
 ):
-    return producto_service.actualizar_producto(
-        producto_id, current_user.empresa_id, data, db
+    return InventarioFacade.actualizar_producto(
+        producto_id=producto_id,
+        empresa_id=current_user.empresa_id,
+        data=data,
+        db=db,
     )
 
 
@@ -85,9 +100,13 @@ def actualizar_producto(
 def eliminar_producto(
     producto_id: UUID,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user_admin),
+    current_user: Any = Depends(get_current_user_admin),
 ):
-    producto_service.eliminar_producto(producto_id, current_user.empresa_id, db)
+    InventarioFacade.eliminar_producto(
+        producto_id=producto_id,
+        empresa_id=current_user.empresa_id,
+        db=db,
+    )
     return {"mensaje": "Producto eliminado exitosamente"}
 
 
@@ -96,9 +115,12 @@ async def subir_imagen(
     producto_id: UUID,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user_admin),
+    current_user: Any = Depends(get_current_user_admin),
 ):
-    url = await producto_service.guardar_imagen_producto(
-        producto_id, current_user.empresa_id, file, db
+    url = await InventarioFacade.guardar_imagen_producto(
+        producto_id=producto_id,
+        empresa_id=current_user.empresa_id,
+        file=file,
+        db=db,
     )
     return {"mensaje": "Imagen subida exitosamente", "url_acceso": url}

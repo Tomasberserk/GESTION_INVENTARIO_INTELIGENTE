@@ -1217,3 +1217,30 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
 
 > **La IA asistió en análisis, implementación y pruebas; las decisiones y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-11-28 — S4-2: Migración de routers `productos` y `ventas` a `InventarioFacade` y `VentasFacade`
+
+### Alcance implementado (sin modificar otros routers, modelos, migraciones, `.importlinter` ni servicios heredados)
+
+- **Contratos inmutables añadidos (`@dataclass(frozen=True)`):**
+  - `app/inventario/api/contracts.py` y `api/__init__.py`: `ProductDTO`, `InventoryListDTO` (conservando intacto `StockDeductionResultDTO`).
+  - `app/pos_ventas/api/contracts.py` y `api/__init__.py`: `SaleDetailDTO`, `SaleRecordDTO` (conservando intacto `SaleSummaryDTO`).
+- **Servicios internos y fachadas públicas (`0` delegación inversa a `app.services`):**
+  - `app/inventario/internal/service.py` + `app/inventario/api/facade.py`: encapsulados `crear_producto`, `reabastecer_producto`, `obtener_producto`, `listar_productos_empresa`, `actualizar_producto`, `eliminar_producto` y `guardar_imagen_producto` junto a `validar_y_descontar_stock_atomic`, validando tenancy activo vía `AuthTenancyFacade.ensure_active_company()` (`404` anti-enumeración) y respetando la política de UUID nuevo sin reactivar inactivos.
+  - `app/pos_ventas/internal/service.py` + `app/pos_ventas/api/facade.py`: eliminada por completo la delegación inversa `from app.services import venta_service`; implementados `registrar_venta_atomica` (con orden determinista ascendente por `str(producto_id)` antes de `SELECT FOR UPDATE`, stock insuficiente `422` y persistencia de los 3 snapshots históricos), `listar_ventas_empresa` y `obtener_actividad_ventas` (consumiendo snapshots sin `joinedload(DetalleVenta.producto)`).
+- **Routers migrados (`app/routers/productos.py`, `app/routers/ventas.py`):**
+  - `0` imports de `app.services`, `0` imports de `*.internal`, `0` queries ORM directas; consumo exclusivo de `InventarioFacade` y `VentasFacade` manteniendo intactos todos los endpoints y contratos HTTP.
+
+### Evidencia TDD RED → GREEN, cobertura y controles estáticos
+
+- **TDD RED (antes de producción):** `pytest tests/module_integration/test_s4_2_inventory_pos_routers_facade.py -v` → **`3 failed, 2 passed`** (`RED_EXIT=1`).
+- **TDD GREEN (`S4-2`):** `pytest tests/module_integration/test_s4_2_inventory_pos_routers_facade.py -v` → **`5 passed (2.55s)`** (`exit 0`).
+- **Suite completa y compuertas de cobertura:**
+  - `pytest tests -q -rs --cov=app --cov-fail-under=80` → **`129 passed, 0 failed, 0 skipped`** (`96.13s`), cobertura global **`80.94%`** (`3,720` stmts, `709` miss — `>=80%`).
+  - `coverage report --include="app/pos_ventas/*" --fail-under=90` → **`97%`** (`119` stmts, `4` miss — `>=90%`).
+- **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 150 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
+- **Observación de margen de cobertura:** al quedar aún los servicios heredados en `app/services/` sin retirar hasta `S4-3`/`S4-4`, la cobertura global se ubica en `80.94%` (`+0.94%` sobre el umbral `80%`); retirar/consolidar dichos servicios legados en `S4-3`/`S4-4` ampliará nuevamente el margen.
+
+> **La IA asistió en análisis, implementación y pruebas; las decisiones y validación final corresponden al equipo humano.**
