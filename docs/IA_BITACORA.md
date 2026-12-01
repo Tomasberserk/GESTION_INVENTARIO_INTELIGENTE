@@ -1364,7 +1364,7 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 
 ---
 
-## Sesión 2026-11-30 — S4-4: Blindaje automático de `app.routers` en `.importlinter` y demo deliberada reversible (pendiente certificación CI)
+## Sesión 2026-11-30 — S4-4: Blindaje automático de `app.routers` en `.importlinter` y demo deliberada reversible (certificado)
 
 ### Alcance implementado (sin modificar routers productivos, fachadas, modelos, migraciones, frontend, ADRs, CI, dependencias ni servicios heredados)
 
@@ -1383,6 +1383,13 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Import-linter real tras limpieza:** `.\.venv\Scripts\lint-imports.exe` → `Analyzed 84 files, 152 dependencies.`, **`Contracts: 8 kept, 0 broken.`** (`exit 0`).
 - **Limpieza confirmada del archivo temporal:** `Test-Path app\routers\_s4_4_deliberate_violation_probe.py` → **`False`** (`0` imports deliberadamente inválidos en el repositorio).
 - **Controles estáticos e higiene:** `.\.venv\Scripts\ruff.exe check app tests\module_integration\test_s4_4_router_import_boundaries.py` (`All checks passed!`), `.\.venv\Scripts\python.exe -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
-- **Estado:** `S4-4` implementada y verificada localmente sin commit ni push; permanece **`[ ]`** en `PLAN_ACTIVO.md` hasta que se certifique en CI.
+- **Commit funcional publicado:** `1cca361` — `test(architecture): enforce router import boundaries`.
+
+### Certificación CI y cierre formal de S4-4
+
+- **CI:** [Run `#46572242408`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/46572242408), ejecutada sobre `1cca361`, concluyó **`completed / success`** el 2026-11-30.
+- **Backend (`job/142385953801`):** PostgreSQL/Alembic, Ruff, compilación, import-linter (**`8 kept, 0 broken`**), E2E y carga de `coverage.xml` aprobaron. La suite registró **`158 passed, 0 failed, 0 skipped`** (`53.95s`), cobertura global **`83.80%`** y `app/pos_ventas/*` **`95%`**; artefacto `backend-coverage-xml` ID `15450484330`.
+- **Frontend (`job/142385953480`):** aprobaron Voice FSM, build de producción, Playwright móvil `360 × 800`, Lighthouse de accesibilidad y carga de evidencia móvil.
+- **Estado:** `S4-4` queda certificado y cerrado. El siguiente trabajo vigente es `S4-5`: cierre de observabilidad y alineación CI/CD.
 
 > **La IA asistió en análisis, diseño del contrato, prueba automatizada de violación deliberada y documentación; las decisiones y validación final corresponden al equipo humano.**
