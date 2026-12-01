@@ -1324,7 +1324,7 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 
 ---
 
-## Sesión 2026-11-30 — S4-3C: Migración de router `agente` a `AgenteIaFacade` (implementado localmente, pendiente certificación CI)
+## Sesión 2026-11-30 — S4-3C: Migración de router `agente` a `AgenteIaFacade` (certificado)
 
 ### Alcance implementado (sin modificar `app/services/agente/*`, modelos, migraciones, frontend, ADRs, `.importlinter`, otros routers ni secretos/configuración)
 
@@ -1351,6 +1351,13 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   - `.\.venv\Scripts\coverage.exe report --include="app/pos_ventas/*" --fail-under=90` → **`97%`** (`119` stmts, `4` miss — `>=90%`).
   - Cobertura de archivos S4-3C: `app/agente_ia/api/*` (`100%`), `app/agente_ia/internal/service.py` (`100%`), `app/routers/agente.py` (`100%`).
 - **Controles estáticos e higiene:** `ruff check app` + test S4-3C (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 152 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
-- **Estado:** `S4-3C` implementada localmente (sin commit ni push en esta sesión) y **pendiente de certificación CI**; `S4-3` permanece abierta hasta certificar `S4-3C` en GitHub Actions.
+- **Commit funcional publicado:** `7e160f6` — `refactor(agent): route agent endpoints through facade`.
+
+### Certificación CI y cierre formal de S4-3C / S4-3
+
+- **CI:** [Run `#46565958027`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/46565958027), ejecutada sobre `7e160f6`, concluyó **`completed / success`** el 2026-11-30.
+- **Backend (`job/142364823574`):** PostgreSQL/Alembic, Ruff, compilación, `import-linter`, recorrido E2E y carga de `coverage.xml` aprobaron. La suite registró **`156 passed, 0 failed, 0 skipped`** (`81.57s`), cobertura global **`83.80%`** y `app/pos_ventas/*` **`95%`**; artefacto `backend-coverage-xml` ID `15447733154`.
+- **Frontend (`job/142364823057`):** aprobaron Voice FSM, build de producción, Playwright móvil `360 × 800`, Lighthouse de accesibilidad y carga de evidencia móvil.
+- **Estado:** `S4-3C` y su bloque padre `S4-3` quedan certificados y cerrados. El siguiente trabajo vigente es `S4-4`: blindaje de `.importlinter` con una demostración deliberada de infracción.
 
 > **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**
