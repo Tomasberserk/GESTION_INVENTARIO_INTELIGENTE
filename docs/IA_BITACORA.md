@@ -1285,3 +1285,32 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Estado:** `S4-3A` queda certificada y cerrada; `S4-3` permanece abierta hasta completar `S4-3B` (`dashboard`/`reportes`) y `S4-3C` (`agente`).
 
 > **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-11-30 — S4-3B: Migración de routers `dashboard` y `reportes` a `ReportesFacade` real y Excel filtrable
+
+### Alcance implementado (sin modificar `app/pos_ventas/*`, `app/inventario/*`, modelos, migraciones, frontend, ADRs, `.importlinter` ni proveedores IA)
+
+- **Contratos inmutables añadidos (`app/reportes_analytics/api/contracts.py` y `api/__init__.py`):**
+  - `PeriodoReporte` (`Literal["dia", "semana", "mes", "anio"]`), `StockBajoItemDTO`, `TopProductoItemDTO`, `AlertaVencimientoItemDTO`, `DashboardSummaryDTO`, `FinancialSummaryDTO` (6 campos actuales) y `ExcelExportDTO` (`content: bytes`, `filename`, `media_type`), conservando intacto `DailyMetricsDTO`.
+- **Servicio interno y fachada real (`app/reportes_analytics/internal/service.py` y `api/facade.py`):**
+  - Reemplazado el stub `_ = VentasFacade` por implementación real que consume `VentasFacade.listar_ventas_empresa(...)` y snapshots históricos de venta (`producto_nombre_snapshot`, nunca `DetalleVenta.producto` ni `app.services.venta_service`).
+  - Expuestos `construir_dashboard(empresa_id, current_empresa_id, db)`, `obtener_resumen_financiero(empresa_id, current_empresa_id, db)` y `exportar_ventas_excel(empresa_id, current_empresa_id, db, periodo=None, fecha=None)`.
+  - Excel filtrable por `periodo=dia|semana|mes|anio` y `fecha=YYYY-MM-DD` interpretados en `America/Bogota` (normalizados a UTC con filtro estricto `[inicio, fin)` sin duplicación en medianoche; semana lunes→siguiente lunes; sin `periodo` conserva últimos 30 días; generado bajo demanda en `io.BytesIO`, 0 archivos `.xlsx` en disco).
+  - Conservados `403` `"Acceso no autorizado"` para empresa ajena, día comercial UTC-5 y alertas/trial del dashboard, COGS vivo con `Producto.precio_costo` en resumen financiero y estados vacíos seguros.
+- **Routers migrados (`app/routers/dashboard.py`, `app/routers/reportes.py`):**
+  - `0` imports de `app.models`, `app.services`, `*.internal`, `openpyxl` o utilidades SQLAlchemy (solo `Session` para DI), y `0` llamadas `db.query/add/commit/delete/flush/execute`. `reportes.py` conserva `StreamingResponse` y validación FastAPI `422` en query params `periodo` y `fecha`.
+
+### Evidencia TDD RED → GREEN, cobertura y controles estáticos
+
+- **TDD RED (antes de producción):** `pytest tests/module_integration/test_s4_3b_dashboard_reportes_routers_facade.py tests/unit/test_reportes_snapshot_export.py -v` → **`7 failed, 3 passed`** (`RED_EXIT=1`).
+- **TDD GREEN + regresiones dirigidas:** `pytest tests/end_to_end/test_store_journey_e2e.py tests/test_fase2_backend_rbac.py tests/test_adversarial_break_system.py tests/unit/test_reportes_snapshot_export.py tests/module_integration/test_s4_3b_dashboard_reportes_routers_facade.py -v` → **`29 passed`** (`exit 0`).
+- **Suite completa y compuertas de cobertura:**
+  - `pytest tests -q -rs --cov=app --cov-fail-under=80` → **`146 passed, 0 failed, 0 skipped`** (`110.13s`), cobertura global **`82.82%`** (`3,946` stmts, `678` miss — `>=80%`).
+  - `coverage report --include="app/pos_ventas/*" --fail-under=90` → **`97%`** (`119` stmts, `4` miss — `>=90%`).
+  - Cobertura de archivos S4-3B: `app/routers/dashboard.py` (`100%`), `app/routers/reportes.py` (`100%`), `app/reportes_analytics/api/*` (`100%`), `app/reportes_analytics/internal/service.py` (`91%`).
+- **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 153 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
+- **Estado:** `S4-3B` completada localmente (sin commit ni push en esta sesión); `S4-3` permanece abierta hasta completar `S4-3C` (`agente`) y certificación CI.
+
+> **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**

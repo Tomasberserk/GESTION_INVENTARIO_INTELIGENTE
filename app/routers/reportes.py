@@ -1,82 +1,42 @@
+"""HTTP router for financial summaries and on-demand Excel sales exports."""
 import io
+from dataclasses import asdict
+from datetime import date
+from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy.orm import Session
 
-from app import models
 from app.database import get_db
 from app.dependencies import get_current_user_admin
-from app.services.venta_service import obtener_ventas_empresa
+from app.reportes_analytics.api import ReportesFacade
 
 router = APIRouter(prefix="/reportes", tags=["Reportes"])
-
-_HEADER_FILL = PatternFill("solid", fgColor="A78BFA")   # neiva-purple
-_HEADER_FONT = Font(bold=True, color="FFFFFF")
 
 
 @router.get("/ventas/excel/{empresa_id}")
 def exportar_ventas_excel(
     empresa_id: UUID,
+    periodo: Optional[Literal["dia", "semana", "mes", "anio"]] = Query(default=None),
+    fecha: Optional[date] = Query(default=None),
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user_admin),
+    current_user=Depends(get_current_user_admin),
 ):
-    if current_user.empresa_id != empresa_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acceso no autorizado",
-        )
-
-    ventas = obtener_ventas_empresa(empresa_id, db)
-
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Ventas"
-
-    # Cabeceras
-    columnas = [
-        "ID Venta", "Fecha", "Producto",
-        "Cantidad", "Precio Unitario", "Subtotal", "Total Venta",
-    ]
-    ws.append(columnas)
-
-    for celda in ws[1]:
-        celda.font = _HEADER_FONT
-        celda.fill = _HEADER_FILL
-        celda.alignment = Alignment(horizontal="center")
-
-    # Filas de datos
-    for venta in ventas:
-        for detalle in venta.detalles:
-            ws.append([
-                str(venta.id),
-                venta.fecha_venta.strftime("%Y-%m-%d %H:%M"),
-                detalle.producto_nombre_snapshot or "",
-                detalle.cantidad,
-                float(detalle.precio_unitario),
-                float(detalle.subtotal),
-                float(venta.total),
-            ])
-
-    # Ajustar ancho de columnas automáticamente
-    for col in ws.columns:
-        max_len = max((len(str(c.value)) for c in col if c.value), default=10)
-        ws.column_dimensions[col[0].column_letter].width = min(max_len + 4, 40)
-
-    output = io.BytesIO()
-    wb.save(output)
-    output.seek(0)
-
+    """Stream an on-demand Excel report of tenant sales filtered by optional period/date."""
+    export = ReportesFacade.exportar_ventas_excel(
+        empresa_id=empresa_id,
+        current_empresa_id=current_user.empresa_id,
+        db=db,
+        periodo=periodo,
+        fecha=fecha,
+    )
     return StreamingResponse(
-        output,
-        media_type=(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        ),
+        io.BytesIO(export.content),
+        media_type=export.media_type,
         headers={
-            "Content-Disposition": f"attachment; filename=ventas_{empresa_id}.xlsx"
+            "Content-Disposition": f"attachment; filename={export.filename}",
         },
     )
 
@@ -85,61 +45,12 @@ def exportar_ventas_excel(
 def obtener_resumen_financiero(
     empresa_id: UUID,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user_admin),
+    current_user=Depends(get_current_user_admin),
 ):
-    if current_user.empresa_id != empresa_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acceso no autorizado",
-        )
-
-    from sqlalchemy import func
-
-    # 1. Inversion en inventario activo (stock * costo)
-    inversion_activa = db.query(
-        func.sum(models.Producto.cantidad_actual * models.Producto.precio_costo)
-    ).filter(
-        models.Producto.empresa_id == empresa_id,
-        models.Producto.is_active.is_(True),
-    ).scalar() or 0
-
-    # 2. Ingresos totales por ventas
-    ingresos_totales = db.query(
-        func.sum(models.Venta.total)
-    ).filter(
-        models.Venta.empresa_id == empresa_id,
-    ).scalar() or 0
-
-    # 3. Costo de ventas (COGS acumulado)
-    cogs_total = db.query(
-        func.sum(models.DetalleVenta.cantidad * models.Producto.precio_costo)
-    ).join(
-        models.Producto,
-        models.DetalleVenta.producto_id == models.Producto.id,
-    ).filter(
-        models.Producto.empresa_id == empresa_id,
-    ).scalar() or 0
-
-    # 4. Ganancia neta realizada (ingresos - costo de lo vendido)
-    ganancia_neta = float(ingresos_totales) - float(cogs_total)
-
-    # 5. Costo de reposicion para productos con stock bajo (<= 5) para llevarlos a stock ideal de 15
-    productos_bajo_stock = db.query(models.Producto).filter(
-        models.Producto.empresa_id == empresa_id,
-        models.Producto.is_active.is_(True),
-        models.Producto.cantidad_actual <= 5,
-    ).all()
-
-    costo_reposicion_bajo_stock = sum(
-        max(0.0, 15.0 - float(p.cantidad_actual)) * float(p.precio_costo)
-        for p in productos_bajo_stock
+    """Return the six-metric financial summary for the authorized tenant."""
+    resumen = ReportesFacade.obtener_resumen_financiero(
+        empresa_id=empresa_id,
+        current_empresa_id=current_user.empresa_id,
+        db=db,
     )
-
-    return {
-        "inversion_activa": float(inversion_activa),
-        "ingresos_totales": float(ingresos_totales),
-        "cogs_total": float(cogs_total),
-        "ganancia_neta": float(ganancia_neta),
-        "costo_reposicion_bajo_stock": float(costo_reposicion_bajo_stock),
-        "costo_reposicion_total_sugerido": float(cogs_total) + float(costo_reposicion_bajo_stock),
-    }
+    return asdict(resumen)
