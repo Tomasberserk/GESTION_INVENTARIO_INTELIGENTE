@@ -172,21 +172,17 @@ async def test_agente_ia_facade_procesar_turno_delegates_without_external_calls(
         conversation_id="conv-facade-001",
     )
 
-    assert result == expected_response
+    assert isinstance(result, AgentTurnResponseDTO)
+    assert result.conversation_id == "conv-facade-001"
+    assert result.estado == "READY_TO_CONFIRM"
+    assert result.respuesta == "Confirma la venta de 2 Arroz Diana?"
+    assert result.datos == {"cantidad": 2}
+    assert result.tiempos is not None and result.tiempos["fuente"] == "backend"
     mock_procesar.assert_awaited_once_with(
         mensaje="Vendi 2 Arroz Diana",
         current_user=fake_user,
         db=fake_db,
         conversation_id="conv-facade-001",
     )
-
-    dto = AgentTurnResponseDTO(
-        conversation_id=result["conversation_id"],
-        estado=result["estado"],
-        respuesta=result["respuesta"],
-        datos=result["datos"],
-    )
-    assert dto.conversation_id == "conv-facade-001"
-    assert dto.estado == "READY_TO_CONFIRM"
     with pytest.raises(FrozenInstanceError):
-        dto.estado = "EXECUTED"
+        result.estado = "EXECUTED"

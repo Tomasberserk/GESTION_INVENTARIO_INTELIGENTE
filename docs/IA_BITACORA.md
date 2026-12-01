@@ -1321,3 +1321,36 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Estado:** `S4-3B` queda certificada y cerrada; `S4-3` permanece abierta únicamente por `S4-3C` (`agente`).
 
 > **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-11-30 — S4-3C: Migración de router `agente` a `AgenteIaFacade` (implementado localmente, pendiente certificación CI)
+
+### Alcance implementado (sin modificar `app/services/agente/*`, modelos, migraciones, frontend, ADRs, `.importlinter`, otros routers ni secretos/configuración)
+
+- **Contratos inmutables y errores públicos (`app/agente_ia/api/contracts.py` y `api/__init__.py`):**
+  - Ampliado `AgentTurnResponseDTO` (`@dataclass(frozen=True)`) conservando todos los campos vigentes de `/mensaje` (`conversation_id`, `estado`, `respuesta`, `datos`, `clarification`, `command_id`, `preview`, `resultado`, `idempotente`, `tiempos`).
+  - Añadido `AgentTranscriptionDTO(texto: str)` (`@dataclass(frozen=True)`).
+  - Añadidos errores públicos del módulo `AgentSessionUnavailableError` y `AgentProviderUnavailableError` (con `to_http_detail()`), exportados junto a `AgenteIaFacade` desde `app/agente_ia/api/__init__.py`.
+- **Adaptador interno y fachada pública (`app/agente_ia/internal/service.py` y `api/facade.py`):**
+  - Mantenida una instancia reutilizable `_orchestrator = AgentOrchestrator()` como punto estable del adaptador interno; traducidos `SessionStoreUnavailableError` → `AgentSessionUnavailableError` y `LLMProviderUnavailableError` → `AgentProviderUnavailableError`; medida y adjuntada `tiempos = {"total_ms": ..., "fuente": "backend"}` con copia defensiva de diccionarios anidados.
+  - Migrada la transcripción móvil a `AgenteIaFacade.transcribir_audio(audio_bytes, filename, content_type)` preservando `<100` bytes → `""`, orden Groq Whisper → Google Gemini → `""`, ausencia de credenciales → `""` y cero persistencia de archivos en disco.
+- **Router migrado (`app/routers/agente.py`) y pruebas actualizadas:**
+  - `app/routers/agente.py` quedó estrictamente HTTP-only (`0` imports de `app.models`, `app.services`, `*.internal`, `os`, `groq`/`google` ni `AgentOrchestrator`, `0` llamadas `db.*`), preservando rutas, dependencia `require_pro_entitlement`, modelos Pydantic, `503` de sesión/proveedor y lectura única de `UploadFile`.
+  - Actualizados los parches de `tests/test_llm_provider_smoke.py` desde `app.routers.agente._orchestrator` hacia `app.agente_ia.internal.service._orchestrator` y sincronizada la verificación DTO de `tests/module_integration/test_facades_integration.py`.
+
+### Evidencia TDD RED → GREEN, cobertura y controles estáticos
+
+- **TDD RED (antes de producción):** `.\.venv\Scripts\pytest.exe tests/module_integration/test_s4_3c_agente_router_facade.py -v` → **`6 failed, 4 passed`** (`RED_EXIT=1`).
+- **TDD GREEN + regresiones dirigidas:**
+  - `.\.venv\Scripts\pytest.exe tests/test_llm_provider_smoke.py tests/test_agente_produccion.py tests/test_agente_rbac_reabastecer.py tests/module_integration/test_s4_3c_agente_router_facade.py -v` → **`37 passed`** (`16.47s`; `10/10` en `S4-3C`).
+  - `.\.venv\Scripts\pytest.exe tests/test_business_understanding_benchmark.py tests/integration/postgres/test_concurrencia_postgres.py -v` → **`6 passed`** (`7.81s`).
+  - Re-verificación `tests/module_integration/test_s4_3c_agente_router_facade.py` tras ajuste Ruff `B009` → **`10 passed`** (`3.32s`).
+- **Suite completa y compuertas de cobertura:**
+  - `.\.venv\Scripts\pytest.exe tests -q -rs --cov=app --cov-fail-under=80` → **`156 passed, 0 failed, 0 skipped`** (`104.11s`), cobertura global **`83.87%`** (`3,987` stmts, `643` miss — `>=80%`).
+  - `.\.venv\Scripts\coverage.exe report --include="app/pos_ventas/*" --fail-under=90` → **`97%`** (`119` stmts, `4` miss — `>=90%`).
+  - Cobertura de archivos S4-3C: `app/agente_ia/api/*` (`100%`), `app/agente_ia/internal/service.py` (`100%`), `app/routers/agente.py` (`100%`).
+- **Controles estáticos e higiene:** `ruff check app` + test S4-3C (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 152 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
+- **Estado:** `S4-3C` implementada localmente (sin commit ni push en esta sesión) y **pendiente de certificación CI**; `S4-3` permanece abierta hasta certificar `S4-3C` en GitHub Actions.
+
+> **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**

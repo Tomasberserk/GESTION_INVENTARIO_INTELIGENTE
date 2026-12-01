@@ -62,7 +62,7 @@ def test_llm_failure_returns_http_503(client: TestClient):
         reason="Falla simulada 404/ConnectionError",
     )
 
-    with patch("app.routers.agente._orchestrator._intent_provider", mock_provider):
+    with patch("app.agente_ia.internal.service._orchestrator._intent_provider", mock_provider):
         resp = client.post(
             "/api/agente/mensaje",
             headers=headers,
@@ -90,7 +90,7 @@ def test_unknown_intent_returns_http_200(client: TestClient):
         confidence=0.1,
     )
 
-    with patch("app.routers.agente._orchestrator._intent_provider", mock_provider):
+    with patch("app.agente_ia.internal.service._orchestrator._intent_provider", mock_provider):
         resp = client.post(
             "/api/agente/mensaje",
             headers=headers,
