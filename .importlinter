@@ -113,3 +113,21 @@ source_modules =
     app.agente_ia
 forbidden_modules =
     app.reportes_analytics.internal
+
+# ---------------------------------------------------------------------------
+# Contrato 8: Los routers HTTP solo consumen APIs publicas/fachadas
+# ---------------------------------------------------------------------------
+[importlinter:contract:routers-must-use-public-module-apis]
+name = Routers consumen modulos solo via api publica y nunca app.services ni internal
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    app.routers
+forbidden_modules =
+    app.services
+    app.auth_tenancy.internal
+    app.inventario.internal
+    app.pos_ventas.internal
+    app.soporte_crm.internal
+    app.agente_ia.internal
+    app.reportes_analytics.internal

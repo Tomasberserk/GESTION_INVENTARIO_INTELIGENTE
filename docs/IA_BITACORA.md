@@ -1361,3 +1361,28 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Estado:** `S4-3C` y su bloque padre `S4-3` quedan certificados y cerrados. El siguiente trabajo vigente es `S4-4`: blindaje de `.importlinter` con una demostración deliberada de infracción.
 
 > **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-11-30 — S4-4: Blindaje automático de `app.routers` en `.importlinter` y demo deliberada reversible (pendiente certificación CI)
+
+### Alcance implementado (sin modificar routers productivos, fachadas, modelos, migraciones, frontend, ADRs, CI, dependencias ni servicios heredados)
+
+- **Contrato 8 en `.importlinter`:**
+  - Sección `[importlinter:contract:routers-must-use-public-module-apis]` con nombre `Routers consumen modulos solo via api publica y nunca app.services ni internal`.
+  - `type = forbidden`, `allow_indirect_imports = True`, `source_modules = app.routers`.
+  - `forbidden_modules` con los 7 destinos exactos: `app.services`, `app.auth_tenancy.internal`, `app.inventario.internal`, `app.pos_ventas.internal`, `app.soporte_crm.internal`, `app.agente_ia.internal` y `app.reportes_analytics.internal`.
+- **Prueba automatizada de contrato y violación deliberada reversible (`tests/module_integration/test_s4_4_router_import_boundaries.py`):**
+  - Valida la presencia y exactitud de la sección `[importlinter:contract:routers-must-use-public-module-apis]` en `.importlinter`.
+  - Crea temporalmente `app/routers/_s4_4_deliberate_violation_probe.py` con un import directo desde `app.services` y otro desde `app.agente_ia.internal`, ejecuta `lint-imports` vía `subprocess`, verifica fallo (`returncode != 0`) con el contrato identificado como `BROKEN` y referencia a ambos imports prohibidos, elimina el archivo temporal (y cualquier `.pyc` asociado) en `finally`, confirma inexistencia del archivo temporal y verifica la recuperación verde (`Contracts: 8 kept, 0 broken.`).
+
+### Evidencia TDD RED → GREEN, demo deliberada y controles ejecutados
+
+- **TDD RED (antes de modificar `.importlinter`):** `.\.venv\Scripts\pytest.exe tests\module_integration\test_s4_4_router_import_boundaries.py -v` → **`2 failed, 1 warning in 1.23s`** (`RED_EXIT=1`).
+- **TDD GREEN + demostración deliberada:** `.\.venv\Scripts\pytest.exe tests\module_integration\test_s4_4_router_import_boundaries.py -v` → **`2 passed, 1 warning in 5.95s`** (`exit 0`).
+- **Import-linter real tras limpieza:** `.\.venv\Scripts\lint-imports.exe` → `Analyzed 84 files, 152 dependencies.`, **`Contracts: 8 kept, 0 broken.`** (`exit 0`).
+- **Limpieza confirmada del archivo temporal:** `Test-Path app\routers\_s4_4_deliberate_violation_probe.py` → **`False`** (`0` imports deliberadamente inválidos en el repositorio).
+- **Controles estáticos e higiene:** `.\.venv\Scripts\ruff.exe check app tests\module_integration\test_s4_4_router_import_boundaries.py` (`All checks passed!`), `.\.venv\Scripts\python.exe -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
+- **Estado:** `S4-4` implementada y verificada localmente sin commit ni push; permanece **`[ ]`** en `PLAN_ACTIVO.md` hasta que se certifique en CI.
+
+> **La IA asistió en análisis, diseño del contrato, prueba automatizada de violación deliberada y documentación; las decisiones y validación final corresponden al equipo humano.**
