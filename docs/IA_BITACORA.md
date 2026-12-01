@@ -1311,6 +1311,13 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   - `coverage report --include="app/pos_ventas/*" --fail-under=90` → **`97%`** (`119` stmts, `4` miss — `>=90%`).
   - Cobertura de archivos S4-3B: `app/routers/dashboard.py` (`100%`), `app/routers/reportes.py` (`100%`), `app/reportes_analytics/api/*` (`100%`), `app/reportes_analytics/internal/service.py` (`91%`).
 - **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 153 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
-- **Estado:** `S4-3B` completada localmente (sin commit ni push en esta sesión); `S4-3` permanece abierta hasta completar `S4-3C` (`agente`) y certificación CI.
+- **Estado local:** implementación completada y verificada; quedaba pendiente certificación CI.
+
+### Certificación CI y cierre formal de S4-3B
+
+- **CI:** [Run `#46558801102`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/46558801102), ejecutada sobre `3aeef2e`, concluyó `completed / success` el 2026-11-30.
+- **Backend (`job/142340602374`):** pasaron PostgreSQL/Alembic, Ruff, compilación, import-linter, suite con cobertura, carga de `coverage.xml` y recorrido E2E.
+- **Frontend (`job/142340602807`):** pasaron Voice FSM, build de producción, Playwright móvil `360 × 800`, Lighthouse de accesibilidad y carga de evidencia móvil.
+- **Estado:** `S4-3B` queda certificada y cerrada; `S4-3` permanece abierta únicamente por `S4-3C` (`agente`).
 
 > **La IA asistió en análisis, implementación, pruebas y documentación; las decisiones y validación final corresponden al equipo humano.**
