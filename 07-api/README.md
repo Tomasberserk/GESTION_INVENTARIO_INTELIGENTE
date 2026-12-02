@@ -22,7 +22,7 @@ served by the single FastAPI application under the unified `/api/v1` prefix.
 
 - [x] Base path `/api/v1` is adopted across all routes
 - [x] Standard error format with `error`, `message`, and `details` is defined
-- [ ] OpenAPI 3.1.0 specification is documented and validated against live FastAPI routes (`PARTIAL` — `openapi: 3.1.0` declared; automated diff against `app.openapi()`: `NO VERIFICADO`)
+- [ ] OpenAPI 3.1.0 specification is documented and compared against live FastAPI routes (`PARTIAL` — comparación reproducible del 2026-12-02 en [`docs/audits/evidence/2026-12-02-openapi-diff.json`](../docs/audits/evidence/2026-12-02-openapi-diff.json): 19 rutas canónicas expuestas no figuran en el YAML y existen diferencias de respuestas/esquemas. El YAML no fue sobrescrito automáticamente.)
 
 ---
 

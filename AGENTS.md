@@ -138,8 +138,9 @@ Dado que Antigravity y Gemini no comparten memoria en tiempo real, la coordinaci
 
 **Regla:** Al final de cada sesión de trabajo, el AI que actuó debe:
 1. Actualizar `PLAN_ACTIVO.md` con lo que completó
-2. Hacer commit con mensaje descriptivo
-3. Dejar comentario sobre qué viene después
+2. Hacer commit con mensaje descriptivo en su rama de feature
+3. Dejar comentario sobre qué viene después y solicitar revisión independiente
+4. Promover `feature → dev → main` únicamente con revisión y CI verde; `main` no recibe trabajo directo ni cambios sin auditar
 
 ---
 

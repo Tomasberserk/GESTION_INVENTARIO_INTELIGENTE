@@ -1455,3 +1455,28 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Estado:** `S4-5` queda certificado y cerrado. El único sprint activo restante es `S4-6`.
 
 > **La IA asistió en instrumentación de métricas, separación de probes de salud, alineación CI/CD y documentación; las decisiones de arquitectura, configuración manual de secretos/servicios y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-12-02 — S4-6A: contrato OpenAPI, documentación canónica y flujo de ramas
+
+### Alcance y decisiones humanas respetadas
+
+- Se creó la rama local de integración `dev` desde `b0f7ed4` y la feature `codex/s4-6-cierre-mvp` desde `dev`; `main` no fue reescrita ni modificada.
+- Se formalizó el flujo `feature → dev → main`: revisión independiente y CI verde antes de cada promoción; la protección remota de GitHub queda pendiente de configuración humana.
+- Se acordó conservar documentos históricos, corregir primero los canónicos y no eliminar archivos, `factory/`, Flutter/ADR-005 ni referencias heredadas durante esta tarea.
+
+### Ejecución y evidencia TDD
+
+- **RED inicial:** `pytest tests/audit/test_s4_6_contract_evidence.py -v` falló por ausencia de `scripts.verify_openapi_contract`.
+- **RED de integración:** se reprodujeron y corrigieron, con pruebas previas, la importación desde `scripts/`, la ausencia de `DATABASE_URL`/`SECRET_KEY` y la normalización del servidor declarado `/api/v1`.
+- **GREEN final:** `pytest tests/audit/test_s4_6_contract_evidence.py -q` → **`5 passed, 1 warning`**; `ruff check scripts/verify_openapi_contract.py tests/audit/test_s4_6_contract_evidence.py` → **`All checks passed!`**; `git diff --check` → **`exit 0`**.
+- **Comparación real:** `python scripts/verify_openapi_contract.py --output docs/audits/evidence/2026-12-02-openapi-diff.json` generó evidencia de `4,582` bytes y retornó `1` intencionalmente: existen 19 rutas canónicas expuestas ausentes del YAML y diferencias de respuestas/esquemas. Estado registrado: **`PARTIAL`**, sin sobrescribir `openapi-spec.yaml`.
+
+### Documentación actualizada o creada
+
+- Actualizados `00-sdd-guide.md`, `07-api/README.md`, `04-requirements/traceability-matrix.md`, `docs/audits/MATRIZ_EVIDENCIA_GOBERNANZA.md`, `AGENTS.md`, `00-governance/git-conventions.md` y `PLAN_ACTIVO.md` con la evidencia vigente de S4-5 (Run `#46940115549`) y estados honestos.
+- Creado `docs/audits/INVENTARIO_DOCUMENTAL_S4-6.md`: clasifica fuentes canónicas, históricos y candidatos a revisión, sin borrar archivos.
+- S4-6 continúa abierta: faltan Locust local sintético, medición STT, demo autenticada y paquete final.
+
+> **Declaración de uso de IA:** La IA asistió en la comparación técnica, pruebas TDD, inventario y actualización documental. Las decisiones sobre limpieza, promoción de ramas, proveedor STT, carga y validación final corresponden al equipo humano.

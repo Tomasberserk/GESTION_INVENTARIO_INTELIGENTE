@@ -1,0 +1,222 @@
+{
+  "method_mismatch": {},
+  "missing_in_live": [],
+  "missing_in_yaml": [
+    "/empresas/",
+    "/empresas/mi-empresa",
+    "/empresas/{empresa_id}",
+    "/health",
+    "/productos/{producto_id}/imagen",
+    "/registro",
+    "/reportes/financieros/{empresa_id}",
+    "/soporte/solicitar-upgrade",
+    "/soporte/tickets/{ticket_id}",
+    "/superadmin/empresas",
+    "/superadmin/empresas/{empresa_id}",
+    "/superadmin/empresas/{empresa_id}/plan",
+    "/superadmin/empresas/{empresa_id}/status",
+    "/superadmin/empresas/{empresa_id}/trial",
+    "/superadmin/tickets",
+    "/superadmin/tickets/{ticket_id}/responder",
+    "/usuarios/empleados/{cajero_id}/estado",
+    "/ventas/actividad",
+    "/ventas/actividad-hoy"
+  ],
+  "response_mismatch": {
+    "/agente/mensaje": {
+      "post": {
+        "missing_in_live": [
+          "403"
+        ],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      }
+    },
+    "/agente/transcribir-audio": {
+      "post": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      }
+    },
+    "/auth/registro-completo": {
+      "post": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "201"
+        ]
+      }
+    },
+    "/dashboard/{empresa_id}": {
+      "get": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      }
+    },
+    "/me": {
+      "get": {
+        "missing_in_live": [],
+        "missing_in_yaml": [],
+        "schema_mismatch": [
+          "200"
+        ]
+      }
+    },
+    "/productos": {
+      "get": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      },
+      "post": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "201"
+        ]
+      }
+    },
+    "/productos/{producto_id}": {
+      "delete": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      },
+      "get": {
+        "missing_in_live": [
+          "404"
+        ],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      },
+      "put": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      }
+    },
+    "/reportes/ventas/excel/{empresa_id}": {
+      "get": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      }
+    },
+    "/soporte/tickets": {
+      "get": {
+        "missing_in_live": [],
+        "missing_in_yaml": [],
+        "schema_mismatch": [
+          "200"
+        ]
+      },
+      "post": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "201"
+        ]
+      }
+    },
+    "/soporte/tickets/{ticket_id}/responder": {
+      "post": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      }
+    },
+    "/token": {
+      "post": {
+        "missing_in_live": [
+          "401"
+        ],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      }
+    },
+    "/usuarios/empleados": {
+      "get": {
+        "missing_in_live": [],
+        "missing_in_yaml": [],
+        "schema_mismatch": [
+          "200"
+        ]
+      },
+      "post": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "201"
+        ]
+      }
+    },
+    "/ventas/{empresa_id}": {
+      "get": {
+        "missing_in_live": [],
+        "missing_in_yaml": [
+          "422"
+        ],
+        "schema_mismatch": [
+          "200"
+        ]
+      },
+      "post": {
+        "missing_in_live": [],
+        "missing_in_yaml": [],
+        "schema_mismatch": [
+          "422"
+        ]
+      }
+    }
+  }
+}
