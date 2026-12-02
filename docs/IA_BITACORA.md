@@ -1393,3 +1393,56 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Estado:** `S4-4` queda certificado y cerrado. El siguiente trabajo vigente es `S4-5`: cierre de observabilidad y alineación CI/CD.
 
 > **La IA asistió en análisis, diseño del contrato, prueba automatizada de violación deliberada y documentación; las decisiones y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-12-02 — S4-5: Observabilidad Prometheus real, salud separada y alineación CI/CD (implementada localmente, pendiente Docker build / certificación CI)
+
+### Alcance implementado (sin modificar modelos, migraciones, routers de negocio, frontend, ADRs ni desplegar)
+
+- **Métricas Prometheus reales (`app/platform/metrics.py`, `app/main.py`, `app/pos_ventas/internal/service.py`, `requirements.txt`):**
+  - Añadido `prometheus-client>=0.20.0` (instalado `0.26.0` en `.venv`) y creado `app/platform/metrics.py` bajo `app.platform` sin importar ningún módulo de negocio.
+  - Instrumentadas y expuestas en `GET /metrics` (`METRICS_ENABLED=true` por defecto):
+    - `http_requests_total` (`method`, `route`, `status_code`) usando exclusivamente rutas templadas FastAPI (o `unmatched`).
+    - `http_request_duration_seconds` (`method`, `route`) midiendo todas las solicitudes reales, incluidos los endpoints de Agente/STT (alineado con la meta futura `p95 < 5 s` incluyendo red y proveedor externo).
+    - `sales_completed_total` (contador global sin labels PII/UUID/`empresa_id`), incrementado en `app/pos_ventas/internal/service.py` únicamente tras `db.commit()` exitoso.
+- **Salud separada y política Redis (`app/main.py`, `13-operations/observability.md`):**
+  - Añadido `GET /health/live` (`200` sin consultar PostgreSQL ni Redis) y `GET /health/ready`, conservando `/health`, `/api/health` y `/api/v1/health` como alias de readiness.
+  - Implementadas las 4 combinaciones exactas: PostgreSQL desconectado → `503 degraded`; PostgreSQL + Redis conectados → `200 ok`; PostgreSQL conectado + Redis ausente/desconectado con `HEALTH_REQUIRE_REDIS=false` (defecto recomendado) → `200 degraded`; con `HEALTH_REQUIRE_REDIS=true` → `503 degraded`.
+  - Preservada sin cambios la política fail-closed de `app/services/agente/session_store.py`: en `ENVIRONMENT=production`, Redis sigue siendo obligatorio para sesiones del Agente IA (`503` solo en el módulo de agente sin derribar ventas/inventario).
+- **CI/CD, Render y documentación operativa (`.github/workflows/ci.yml`, `render.yaml`, `.env.example`, `10-devops/ci-cd.md`, `10-devops/environments.md`):**
+  - `render.yaml` alineado a Python `3.12.13`, `HEALTH_REQUIRE_REDIS="false"`, `METRICS_ENABLED="true"` y secretos/URLs futuras con `sync: false`.
+  - `.env.example` actualizado con `HEALTH_REQUIRE_REDIS=false`, `METRICS_ENABLED=true` y `FRONTEND_URL` documentada como la URL pública futura de Vercel.
+  - `.github/workflows/ci.yml` actualizado con trigger de tags `v*.*.*`, job `package` (`docker build` dependiente de backend y frontend) y job `deploy` exclusivo de tags en GitHub Environment `production`, requiriendo explícitamente `RENDER_DEPLOY_HOOK_URL` y `VERCEL_DEPLOY_HOOK_URL` con `curl --fail` (ambos hooks y URLs definitivas aún no configurados).
+
+### Evidencia TDD RED → GREEN, controles estáticos y estado de Docker build
+
+- **TDD RED (antes de producción):** `.\.venv\Scripts\pytest.exe tests\module_integration\test_s4_5_observability_cicd.py -v` → **`6 failed, 1 warning in 2.27s`** (`RED_EXIT=1`).
+- **TDD GREEN (dirigidas):** `.\.venv\Scripts\pytest.exe tests\test_owasp_security.py tests\module_integration\test_s4_5_observability_cicd.py -v` → **`11 passed, 4 warnings in 3.86s`** (`exit 0`).
+- **Suite completa y cobertura:**
+  - `.\.venv\Scripts\pytest.exe tests -q -rs --cov=app --cov-fail-under=80` → **`164 passed, 0 failed, 0 skipped`** (`99.28s`), cobertura global **`84.16%`** (`4,028` stmts, `638` miss — `>=80%`).
+  - `.\.venv\Scripts\coverage.exe report --include="app/pos_ventas/*" --fail-under=90` → **`97%`** (`121` stmts, `4` miss — `>=90%`).
+  - `app/platform/metrics.py`: **`100%`** (`26` stmts, `0` miss).
+- **Controles estáticos e higiene:**
+  - `.\.venv\Scripts\ruff.exe check app tests\test_owasp_security.py tests\module_integration\test_s4_5_observability_cicd.py` → **`All checks passed!`** (nota: `ruff check app tests` global reportó 56 hallazgos preexistentes solo en archivos de prueba heredados fuera del alcance de S4-5).
+  - `.\.venv\Scripts\lint-imports.exe` → `Analyzed 85 files, 154 dependencies.`, **`Contracts: 8 kept, 0 broken.`**
+  - `.\.venv\Scripts\python.exe -m compileall -q app tests` → **`exit 0`**.
+  - `git diff --check` → **`exit 0`**.
+- **Docker build local:** `docker build -t gestion-neiva-api:s4-5-local .` falló localmente (`exit 1`) porque el daemon de Docker Desktop en Windows (`npipe:////./pipe/dockerDesktopLinuxEngine`) no estaba iniciado (`Docker CLI 29.7.2` presente, daemon apagado). Queda pendiente de ejecutar con Docker Desktop encendido y de certificarse en el job `package` de GitHub Actions.
+- **Estado:** `S4-5` implementada localmente sin commit ni push; tanto `S4-5` como `S4-6` permanecen **`[ ]`** en `PLAN_ACTIVO.md` hasta completar Docker build / certificación CI.
+
+### Correcciones aplicadas tras review de S4-5 (2026-12-02)
+
+- **Hallazgo 1 (`.env.example`):** revertido `GEMINI_MODEL=gemini-3.6-flash` a `GEMINI_MODEL=gemini-2.5-flash` para evitar cambios de modelo IA ajenos al alcance de S4-5.
+- **Hallazgo 2 (`render.yaml` + `.github/workflows/ci.yml`):** añadido `autoDeployTrigger: off` al servicio web en `render.yaml` para impedir auto-deploys en cada push a `main`, y actualizado el paso de Render en el job `deploy` (restringido a tags `v*.*.*` y environment `production`) para anexar de forma segura `ref=${GITHUB_SHA}` soportando `?` o `&` con `curl --fail --silent --show-error`, manteniendo el hook normal de Vercel. Sincronizados `10-devops/ci-cd.md` y `10-devops/environments.md`.
+- **Verificación RED → GREEN de las correcciones:**
+  - RED (`test_s4_5_observability_cicd.py` con nuevas aserciones): **`2 failed, 4 passed, 2 warnings in 1.76s`** (`RED_EXIT=1`).
+  - GREEN (`test_s4_5_observability_cicd.py` + `test_owasp_security.py`): **`11 passed, 4 warnings in 3.80s`**.
+  - Controles: `ruff check app tests\test_owasp_security.py tests\module_integration\test_s4_5_observability_cicd.py` (`All checks passed!`), `lint-imports` (`85 files, 154 dependencies`, **`Contracts: 8 kept, 0 broken.`**), `compileall` (`exit 0`), `git diff --check` (`exit 0`).
+- **Hallazgo 3 (`render.yaml` YAML 1.1 + `Dockerfile` Python 3.12 / JSON CMD):**
+  - En `render.yaml`, actualizado `autoDeployTrigger: off` → `autoDeployTrigger: "off"` con aserción semántica `service["autoDeployTrigger"] == "off"` (RED `1 failed, 5 passed` → GREEN `11 passed`).
+  - En `Dockerfile`, alineada la imagen base `FROM python:3.11-slim` → `FROM python:3.12-slim` (consistente con CI, Render y `.venv` Python `3.12.13`) y reemplazado `CMD` shell-form por exec-form JSON `CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port $PORT"]` (elimina warning `JSONArgsRecommended`, preserva `$PORT` y `exec`).
+  - Verificación RED → GREEN final: RED `test_s4_5_observability_cicd.py` → **`1 failed, 6 passed`** (`RED_EXIT=1`); GREEN `test_s4_5_observability_cicd.py` + `test_owasp_security.py` → **`12 passed, 4 warnings in 4.57s`**; `ruff check` (`All checks passed!`), `lint-imports` (`85 files, 154 dependencies`, **`8 kept, 0 broken`**), `compileall` (`exit 0`), `git diff --check` (`exit 0`).
+  - **Docker build verificado localmente:** `docker build -t gestion-neiva-api:s4-5-local .` → **`exit 0`** sobre `docker.io/library/python:3.12-slim`, construyendo `docker.io/library/gestion-neiva-api:s4-5-local` con `prometheus-client-0.26.0` y **0 advertencias `JSONArgsRecommended`**. `S4-5` permanece abierta hasta commit/push y certificación CI.
+
+> **La IA asistió en instrumentación de métricas, separación de probes de salud, alineación CI/CD y documentación; las decisiones de arquitectura, configuración manual de secretos/servicios y validación final corresponden al equipo humano.**

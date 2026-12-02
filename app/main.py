@@ -1,7 +1,7 @@
 """Main FastAPI application entry point for Gestion Neiva POS SaaS."""
 import os
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +16,7 @@ from app.core.security_middleware import (
     SecurityHeadersMiddleware,
 )
 from app.database import get_db
+from app.platform.metrics import PrometheusMetricsMiddleware, render_prometheus_metrics
 from app.routers import (
     agente,
     auth,
@@ -62,6 +63,7 @@ app.add_middleware(
 
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(CorrelationIdMiddleware)
+app.add_middleware(PrometheusMetricsMiddleware)
 
 _media_dir = os.getenv("UPLOAD_DIR", "media")
 os.makedirs(_media_dir, exist_ok=True)
@@ -131,17 +133,25 @@ def _check_redis_health() -> str:
         return "not_configured"
     try:
         import redis
+
         client = redis.from_url(redis_url, socket_connect_timeout=1, socket_timeout=1)
         return "connected" if client.ping() else "disconnected"
     except Exception:
         return "disconnected"
 
 
+@app.get("/health/live", tags=["System"])
+def liveness_check():
+    """Verify the FastAPI process is alive without querying PostgreSQL or Redis."""
+    return {"status": "ok", "version": "2.0.0"}
+
+
+@app.get("/health/ready", tags=["System"])
 @app.get("/health", tags=["System"])
 @app.get("/api/health", tags=["System"], include_in_schema=False)
 @app.get("/api/v1/health", tags=["System"])
-def health_check(db: Session = Depends(get_db)):
-    """Execute deep health check verifying database and cache connectivity."""
+def readiness_check(db: Session = Depends(get_db)):
+    """Execute readiness check verifying PostgreSQL availability and Redis status."""
     db_status = "connected"
     try:
         db.execute(text("SELECT 1"))
@@ -162,12 +172,25 @@ def health_check(db: Session = Depends(get_db)):
             },
         )
 
+    overall_status = "ok" if redis_status == "connected" else "degraded"
     return {
-        "status": "ok",
+        "status": overall_status,
         "version": "2.0.0",
         "db": db_status,
         "redis": redis_status,
     }
+
+
+@app.get("/metrics", tags=["System"])
+def prometheus_metrics():
+    """Expose real Prometheus operational metrics without PII or secrets."""
+    if os.getenv("METRICS_ENABLED", "true").lower() != "true":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Metrics endpoint disabled",
+        )
+    payload, content_type = render_prometheus_metrics()
+    return Response(content=payload, media_type=content_type)
 
 
 @app.get("/", tags=["System"])

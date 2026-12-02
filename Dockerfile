@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
@@ -22,5 +22,5 @@ USER appuser
 # Render injects PORT at runtime; default to 8000 for local docker run
 ENV PORT=8000
 
-# Shell form so $PORT is expanded at runtime
-CMD uvicorn app.main:app --host 0.0.0.0 --port $PORT
+# Exec-form JSON CMD invoking sh -c with exec so $PORT expands safely and signals reach uvicorn
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port $PORT"]

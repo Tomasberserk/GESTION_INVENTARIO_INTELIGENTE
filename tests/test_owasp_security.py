@@ -1,6 +1,4 @@
 import os
-import pytest
-from unittest.mock import patch
 
 
 def test_cabeceras_de_seguridad_owasp(client):
@@ -162,12 +160,13 @@ def test_deep_health_check_and_correlation_id(client, monkeypatch):
     and X-Correlation-ID propagation in responses and error payloads.
     """
     custom_cid = "cid-test-123456789"
+    monkeypatch.setenv("HEALTH_REQUIRE_REDIS", "false")
     res = client.get("/api/v1/health", headers={"X-Correlation-ID": custom_cid})
     assert res.status_code == 200
     assert res.headers.get("X-Correlation-ID") == custom_cid
     body = res.json()
-    assert body["status"] == "ok"
     assert body["db"] == "connected"
+    assert body["status"] == ("ok" if body["redis"] == "connected" else "degraded")
 
     # Simulate Redis requirement failure -> 503 Service Unavailable
     monkeypatch.setenv("HEALTH_REQUIRE_REDIS", "true")

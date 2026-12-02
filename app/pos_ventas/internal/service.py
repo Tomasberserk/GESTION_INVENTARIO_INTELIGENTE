@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 from app import models
 from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.inventario.api.facade import InventarioFacade
+from app.platform.metrics import record_sale_completed
 from app.pos_ventas.api.contracts import (
     SaleDetailDTO,
     SaleRecordDTO,
@@ -106,6 +107,7 @@ def execute_checkout(
 
         if commit:
             db.commit()
+            record_sale_completed()
         else:
             db.flush()
 

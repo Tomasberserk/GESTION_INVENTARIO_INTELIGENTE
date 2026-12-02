@@ -2,22 +2,35 @@ services:
   - type: web
     name: gestion-neiva-api
     runtime: python
+    autoDeployTrigger: "off"
     buildCommand: pip install -r requirements.txt
     startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health/ready
     envVars:
       - key: PYTHON_VERSION
-        value: 3.11.9
+        value: 3.12.13
       - key: ENVIRONMENT
-        value: pilot
+        value: production
+      - key: HEALTH_REQUIRE_REDIS
+        value: "false"
+      - key: METRICS_ENABLED
+        value: "true"
 
       - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
         sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: 480
+      - key: SUPERADMIN_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
       - key: CORS_ORIGINS
-        value: https://gestion-neiva-claude.vercel.app,http://localhost:5173
+        sync: false
+
       - key: AI_PROVIDER
         value: gemini
       - key: GEMINI_MODEL
