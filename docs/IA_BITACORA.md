@@ -1396,7 +1396,7 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 
 ---
 
-## Sesión 2026-12-02 — S4-5: Observabilidad Prometheus real, salud separada y alineación CI/CD (implementada localmente, pendiente Docker build / certificación CI)
+## Sesión 2026-12-02 — S4-5: Observabilidad Prometheus real, salud separada y alineación CI/CD (certificada y cerrada)
 
 ### Alcance implementado (sin modificar modelos, migraciones, routers de negocio, frontend, ADRs ni desplegar)
 
@@ -1428,8 +1428,8 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   - `.\.venv\Scripts\lint-imports.exe` → `Analyzed 85 files, 154 dependencies.`, **`Contracts: 8 kept, 0 broken.`**
   - `.\.venv\Scripts\python.exe -m compileall -q app tests` → **`exit 0`**.
   - `git diff --check` → **`exit 0`**.
-- **Docker build local:** `docker build -t gestion-neiva-api:s4-5-local .` falló localmente (`exit 1`) porque el daemon de Docker Desktop en Windows (`npipe:////./pipe/dockerDesktopLinuxEngine`) no estaba iniciado (`Docker CLI 29.7.2` presente, daemon apagado). Queda pendiente de ejecutar con Docker Desktop encendido y de certificarse en el job `package` de GitHub Actions.
-- **Estado:** `S4-5` implementada localmente sin commit ni push; tanto `S4-5` como `S4-6` permanecen **`[ ]`** en `PLAN_ACTIVO.md` hasta completar Docker build / certificación CI.
+- **Docker build local inicial:** falló (`exit 1`) porque el daemon de Docker Desktop no estaba iniciado; el resultado fue superado posteriormente por el build local sobre Python 3.12 documentado abajo y por el job `package` de CI.
+- **Estado local inicial:** `S4-5` quedó implementada y pendiente de commit/push; la certificación final se registra al final de esta sesión.
 
 ### Correcciones aplicadas tras review de S4-5 (2026-12-02)
 
@@ -1443,6 +1443,15 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   - En `render.yaml`, actualizado `autoDeployTrigger: off` → `autoDeployTrigger: "off"` con aserción semántica `service["autoDeployTrigger"] == "off"` (RED `1 failed, 5 passed` → GREEN `11 passed`).
   - En `Dockerfile`, alineada la imagen base `FROM python:3.11-slim` → `FROM python:3.12-slim` (consistente con CI, Render y `.venv` Python `3.12.13`) y reemplazado `CMD` shell-form por exec-form JSON `CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port $PORT"]` (elimina warning `JSONArgsRecommended`, preserva `$PORT` y `exec`).
   - Verificación RED → GREEN final: RED `test_s4_5_observability_cicd.py` → **`1 failed, 6 passed`** (`RED_EXIT=1`); GREEN `test_s4_5_observability_cicd.py` + `test_owasp_security.py` → **`12 passed, 4 warnings in 4.57s`**; `ruff check` (`All checks passed!`), `lint-imports` (`85 files, 154 dependencies`, **`8 kept, 0 broken`**), `compileall` (`exit 0`), `git diff --check` (`exit 0`).
-  - **Docker build verificado localmente:** `docker build -t gestion-neiva-api:s4-5-local .` → **`exit 0`** sobre `docker.io/library/python:3.12-slim`, construyendo `docker.io/library/gestion-neiva-api:s4-5-local` con `prometheus-client-0.26.0` y **0 advertencias `JSONArgsRecommended`**. `S4-5` permanece abierta hasta commit/push y certificación CI.
+  - **Docker build verificado localmente:** `docker build -t gestion-neiva-api:s4-5-local .` → **`exit 0`** sobre `docker.io/library/python:3.12-slim`, construyendo `docker.io/library/gestion-neiva-api:s4-5-local` con `prometheus-client-0.26.0` y **0 advertencias `JSONArgsRecommended`**.
+
+### Certificación CI y cierre formal de S4-5
+
+- **Commit y CI:** `20360ed` (`feat(ops): add metrics and release deployment gates`) fue publicado en `main`; [Run `#46940115549`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/46940115549) concluyó **`completed / success`**.
+- **Backend (`job/143672076940`):** aprobó PostgreSQL/Alembic, Ruff, compilación, import-linter (**`8 kept, 0 broken`**), E2E y el artefacto `backend-coverage-xml` (`15640036925`). La suite registró **`165 passed`** en `86.25 s`, cobertura global **`83.99%`** y `app/pos_ventas/*` **`95%`**.
+- **Frontend (`job/143672078080`):** aprobaron Voice FSM, build de producción, Playwright móvil `360 × 800`, Lighthouse y carga de evidencia móvil (`15637796789`).
+- **Package (`job/143673796834`):** construyó exitosamente en GitHub Actions la imagen `gestion-neiva-api:20360ed` con `python:3.12-slim`.
+- **Deploy:** fue **`skipped`** por diseño: este commit es un push a `main`; el job solo puede ejecutarse desde tags `vX.Y.Z` y secrets del environment `production`.
+- **Estado:** `S4-5` queda certificado y cerrado. El único sprint activo restante es `S4-6`.
 
 > **La IA asistió en instrumentación de métricas, separación de probes de salud, alineación CI/CD y documentación; las decisiones de arquitectura, configuración manual de secretos/servicios y validación final corresponden al equipo humano.**
