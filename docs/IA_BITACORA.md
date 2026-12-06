@@ -1681,6 +1681,12 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   de ejecutar el perfil). No se generó una matriz parcial ni se cambió el
   diseño hacia una red Docker interna sin aprobación. La evidencia queda
   pendiente de la misma orden ejecutada desde una terminal local autorizada.
+- Hallazgo posterior: el PostgreSQL nativo de Windows intercepta `127.0.0.1:5432`
+  y no contiene el rol aislado; el contenedor sí lo contiene. Además, Docker
+  Desktop no obtuvo permiso de Windows para publicar un PostgreSQL efímero en
+  un puerto alto libre. No se intervino el proceso nativo ni se generó evidencia
+  parcial. Una ejecución dentro de red Docker sería una topología distinta y
+  requerirá aprobación explícita antes de modificar el diseño.
 
 > **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
 > del runner y documentación de sus límites. La decisión de interpretar los
