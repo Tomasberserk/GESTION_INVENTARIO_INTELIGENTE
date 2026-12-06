@@ -1618,3 +1618,37 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 > **Declaración de uso de IA:** La IA asistió en el análisis causal, TDD y
 > documentación. La revisión independiente de la PR y la promoción de ramas
 > continúan bajo decisión humana y CI.
+
+---
+
+## Sesión 2026-12-06 — S4-6D: diseño de perfil de capacidad del checkout
+
+- Ante el resultado vigente de NFR-01 (`p95=3,600 ms`, `1,264` checkouts y
+  `0` fallos), el equipo confirmó que el requisito `<300 ms` permanece vigente.
+  No se afirmó que todas las transacciones cumplan: la evidencia disponible no
+  permite calcular cuántas estuvieron bajo 300 ms.
+- El equipo aprobó un diagnóstico nuevo y separado del benchmark canónico:
+  matriz local `1/2 workers × 1/10/25/50 usuarios`, snapshots delta de
+  Prometheus, autenticación de checkout sin PII y evidencia fechada. La
+  propuesta está en `docs/superpowers/specs/2026-12-06-s4-6d-checkout-capacity-profile-design.md`
+  y su plan TDD en `docs/superpowers/plans/2026-12-06-s4-6d-checkout-capacity-profile.md`.
+- Quedan expresamente fuera de esta fase: cambiar Render, eliminar locks,
+  debilitar tenancy/ACID, cambiar NFR-01 o introducir caching de inventario.
+  La corrección concreta se elegirá solo después de medir una causa sustentada.
+
+> **Declaración de uso de IA:** La IA asistió en lectura del código, análisis
+> de la evidencia y redacción del diseño/plan. La aprobación del diseño y toda
+> decisión de optimización posterior corresponden al equipo humano.
+
+### Ejecución Task 1 — telemetría delta segura
+
+- TDD RED: `tests/unit/test_checkout_capacity_metrics.py` falló al importar
+  `is_checkout_post_route`, interfaz aún inexistente.
+- TDD GREEN: `4 passed` al combinar la nueva prueba con
+  `test_checkout_phase_metrics.py`; se añadió medición de autenticación solo
+  para `POST /api/v1/ventas/{empresa_id}`, sin labels dinámicas ni PII, y un
+  parser de snapshots/deltas que rechaza contadores regresivos.
+- Ruff y `compileall` aprobaron. La suite completa local se detuvo tras 60 s
+  sin progreso después de dos skips por la limitación Windows/Proactor ya
+  conocida; no se la declara verde y se conserva CI Linux como evidencia de
+  regresión integral.

@@ -3,7 +3,9 @@
 Lives in app.platform and imports zero business modules (enforced by import-linter).
 Never attach high-cardinality or PII labels (empresa_id, email, product, UUID, JWT, message).
 """
+import re
 import time
+from dataclasses import dataclass
 
 from fastapi import Request, Response
 from prometheus_client import (
@@ -48,6 +50,26 @@ CHECKOUT_PHASE_DURATION_SECONDS = Histogram(
     registry=METRICS_REGISTRY,
 )
 
+CHECKOUT_AUTH_DURATION_SECONDS = Histogram(
+    "checkout_auth_duration_seconds",
+    "Authentication dependency latency for canonical POS checkout requests.",
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1.0, 2.5, 5.0, 10.0),
+    registry=METRICS_REGISTRY,
+)
+
+_HISTOGRAM_BUCKET_PATTERN = re.compile(
+    r"^(?P<name>checkout_(?:auth|phase)_duration_seconds)_bucket"
+    r"(?:\{(?P<labels>[^}]*)\})?\s+(?P<count>\S+)$"
+)
+
+
+@dataclass(frozen=True)
+class CheckoutMetricSnapshot:
+    """Cumulative fixed-label checkout histogram buckets from one metrics scrape."""
+
+    auth_buckets: dict[float, float]
+    phase_buckets: dict[str, dict[float, float]]
+
 
 def record_sale_completed() -> None:
     """Increment the global completed sales counter after a committed checkout."""
@@ -59,6 +81,64 @@ def record_checkout_phase_duration(phase: str, elapsed_seconds: float) -> None:
     if phase not in CHECKOUT_PHASES:
         raise ValueError(f"Fase de checkout inválida: {phase}")
     CHECKOUT_PHASE_DURATION_SECONDS.labels(phase=phase).observe(elapsed_seconds)
+
+
+def record_checkout_auth_duration(elapsed_seconds: float) -> None:
+    """Observe authentication timing for POS checkout without any dynamic label."""
+    CHECKOUT_AUTH_DURATION_SECONDS.observe(elapsed_seconds)
+
+
+def checkout_metric_snapshot(metrics: str) -> CheckoutMetricSnapshot:
+    """Parse checkout histogram counters from a Prometheus exposition payload."""
+    auth_buckets: dict[float, float] = {}
+    phase_buckets: dict[str, dict[float, float]] = {}
+    for line in metrics.splitlines():
+        match = _HISTOGRAM_BUCKET_PATTERN.match(line)
+        if not match:
+            continue
+        labels = dict(
+            label.split("=", 1) for label in (match["labels"] or "").split(",") if label
+        )
+        upper_bound = labels.get("le", "").strip('"')
+        if not upper_bound or upper_bound == "+Inf":
+            continue
+        bucket = float(upper_bound)
+        count = float(match["count"])
+        if match["name"] == "checkout_auth_duration_seconds":
+            auth_buckets[bucket] = count
+            continue
+        phase = labels.get("phase", "").strip('"')
+        if phase in CHECKOUT_PHASES:
+            phase_buckets.setdefault(phase, {})[bucket] = count
+    return CheckoutMetricSnapshot(auth_buckets=auth_buckets, phase_buckets=phase_buckets)
+
+
+def _subtract_buckets(
+    before: dict[float, float], after: dict[float, float], context: str
+) -> dict[float, float]:
+    delta: dict[float, float] = {}
+    for bucket, after_count in after.items():
+        result = after_count - before.get(bucket, 0.0)
+        if result < 0:
+            raise ValueError(f"El contador retrocedió para {context} en bucket {bucket}.")
+        delta[bucket] = result
+    return delta
+
+
+def checkout_metric_delta(
+    before: CheckoutMetricSnapshot, after: CheckoutMetricSnapshot
+) -> CheckoutMetricSnapshot:
+    """Return per-run histogram counts, rejecting a restarted or inconsistent server."""
+    phases = {
+        phase: _subtract_buckets(
+            before.phase_buckets.get(phase, {}), after_buckets, f"fase {phase}"
+        )
+        for phase, after_buckets in after.phase_buckets.items()
+    }
+    return CheckoutMetricSnapshot(
+        auth_buckets=_subtract_buckets(before.auth_buckets, after.auth_buckets, "auth"),
+        phase_buckets=phases,
+    )
 
 
 def render_prometheus_metrics() -> tuple[bytes, str]:

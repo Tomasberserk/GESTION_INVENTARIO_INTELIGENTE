@@ -1,7 +1,8 @@
+import time
 import uuid
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -9,49 +10,61 @@ from app import models
 from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.database import get_db
 from app.models import RolUsuario
+from app.platform.metrics import record_checkout_auth_duration
 from app.services.auth_service import ALGORITHM, SECRET_KEY
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/token")
 
+CHECKOUT_POST_ROUTE = "/api/v1/ventas/{empresa_id}"
+
+
+def is_checkout_post_route(method: str, route_template: str | None) -> bool:
+    """Return whether a routed request is the canonical POS checkout endpoint."""
+    return method == "POST" and route_template == CHECKOUT_POST_ROUTE
+
 
 def get_current_user(
+    request: Request,
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> models.Usuario:
+    route = request.scope.get("route")
+    route_template = getattr(route, "path", None)
+    record_checkout_auth = is_checkout_post_route(request.method, route_template)
+    started = time.perf_counter() if record_checkout_auth else None
     _no_autenticado = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="No autenticado o token inválido",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id: str | None = payload.get("sub")
-        if user_id is None:
-            raise _no_autenticado
-        # Convertir string UUID a UUID object para comparación correcta
         try:
+            payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+            user_id: str | None = payload.get("sub")
+            if user_id is None:
+                raise _no_autenticado
             user_id_uuid = uuid.UUID(user_id)
-        except (ValueError, TypeError) as exc:
+        except (jwt.InvalidTokenError, ValueError, TypeError) as exc:
             raise _no_autenticado from exc
-    except jwt.InvalidTokenError as exc:
-        raise _no_autenticado from exc
 
-    usuario = db.query(models.Usuario).filter(
-        models.Usuario.id == user_id_uuid,
-    ).first()
+        usuario = db.query(models.Usuario).filter(
+            models.Usuario.id == user_id_uuid,
+        ).first()
 
-    if not usuario:
-        raise _no_autenticado
+        if not usuario:
+            raise _no_autenticado
 
-    if not usuario.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Usuario desactivado. Contacta al administrador.",
-        )
+        if not usuario.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Usuario desactivado. Contacta al administrador.",
+            )
 
-    AuthTenancyFacade.ensure_active_company(empresa_id=usuario.empresa_id, db=db)
-
-    return usuario
+        AuthTenancyFacade.ensure_active_company(empresa_id=usuario.empresa_id, db=db)
+        return usuario
+    finally:
+        if started is not None:
+            record_checkout_auth_duration(time.perf_counter() - started)
 
 
 def require_pro_entitlement(
