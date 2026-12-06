@@ -20,7 +20,7 @@
 | `06-data/` | `PASS` | Migraciones `001`–`015`, aislamiento tenancy y snapshots históricos implementados antes de S4-5. | Repetir evidencia de rollback dentro de la corrida final S4-6. |
 | `07-api/` | `PARTIAL` | OpenAPI 3.1 y diff reproducible en [`2026-12-02-openapi-diff.json`](./evidence/2026-12-02-openapi-diff.json). | 19 rutas canónicas y varias respuestas/esquemas expuestos no están alineados con el YAML; no se sobrescribe el contrato automáticamente. |
 | `10-devops/` | `PARTIAL` | Docker se construye en CI; deployment se limita a tags `v*.*.*`; Render auto-deploy está desactivado. | No hay despliegue de producción configurado ni URL pública aprobada. |
-| `11-quality/` | `PARTIAL` | `165 passed`, cobertura global `83.99%`, `pos_ventas` `95%`, E2E y pruebas frontend verdes en Run `#46940115549`. | Falta corrida Locust fechada sobre PostgreSQL de prueba. |
+| `11-quality/` | `PARTIAL` | `165 passed`, cobertura global `83.99%`, `pos_ventas` `95%`, E2E y pruebas frontend verdes en Run `#46940115549`; Locust checkout-only local fechado con PostgreSQL 16 completó 1,264 ventas sin fallos. | NFR-01 permanece `FAIL`: p95 HTTP `3,600 ms` frente a `<300 ms`; requiere decisión humana de riesgo u optimización basada en perfil. |
 | `13-operations/` | `PARTIAL` | Métricas Prometheus, correlación, `/health/live`, `/health/ready` y política Redis verificadas en S4-5. | Uptime de producción y latencia real STT siguen sin medir. |
 | `docs/audits/GUIA_DEMO_TENDERO_MVP.md` | `PARTIAL` | Guion automatizado y pruebas previas disponibles. | Faltan capturas autenticadas fechadas de escritorio y 360×800. |
 | `docs/IA_BITACORA.md` | `PASS` | Historial cronológico de la intervención IA y validación humana. | Registrar las tareas S4-6 únicamente tras ejecutar sus comandos. |
@@ -36,7 +36,7 @@
 | Empaquetado Docker | `PASS` | Job package construyó imagen Linux con `python:3.12-slim`. |
 | Despliegue | `PARTIAL` | Workflow autorizado solo por tag de versión; no se ejecutó ni se declara producción desplegada. |
 | Contrato OpenAPI | `PARTIAL` | Comparación S4-6 reproducible detecta deriva; archivo YAML permanece intacto. |
-| Carga Locust | `NO VERIFICADO` | S4-6 ejecutará solo contra PostgreSQL local y datos sintéticos. |
+| Carga Locust | `FAIL` | Corrida checkout-only local de 50 usuarios/60 s, 1,264 ventas y 0 fallos; p95 HTTP `3,600 ms` frente a la meta `<300 ms`. Evidencia: [`summary`](./evidence/s4-6-locust-2026-12-03T002234Z_summary.md). |
 | Latencia STT | `NO VERIFICADO` | S4-6 medirá audio sintético contra proveedor ya configurado; p95 objetivo `<5 s`. |
 | Recorrido visual autenticado | `NO VERIFICADO` | S4-6 capturará evidencia sintética sin PII ni tokens. |
 

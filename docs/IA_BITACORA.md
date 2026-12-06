@@ -1462,7 +1462,7 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 
 ### Alcance y decisiones humanas respetadas
 
-- Se creó la rama local de integración `dev` desde `b0f7ed4` y la feature `codex/s4-6-cierre-mvp` desde `dev`; `main` no fue reescrita ni modificada.
+- Se creó la rama local de integración `dev` desde `b0f7ed4` y la feature `Tomasberserk/s4-6-cierre-mvp` desde `dev`; `main` no fue reescrita ni modificada.
 - Se formalizó el flujo `feature → dev → main`: revisión independiente y CI verde antes de cada promoción; la protección remota de GitHub queda pendiente de configuración humana.
 - Se acordó conservar documentos históricos, corregir primero los canónicos y no eliminar archivos, `factory/`, Flutter/ADR-005 ni referencias heredadas durante esta tarea.
 
@@ -1480,3 +1480,102 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - S4-6 continúa abierta: faltan Locust local sintético, medición STT, demo autenticada y paquete final.
 
 > **Declaración de uso de IA:** La IA asistió en la comparación técnica, pruebas TDD, inventario y actualización documental. Las decisiones sobre limpieza, promoción de ramas, proveedor STT, carga y validación final corresponden al equipo humano.
+
+---
+
+## Sesión 2026-12-02 — S4-6B: carga Locust local sintética
+
+### Alcance seguro
+
+- Se creó un PostgreSQL 16 temporal en `127.0.0.1:55432` con una base llamada `gestion_neiva_s4_6`, y una API temporal en `127.0.0.1:8099`; no se leyó `.env`, no se usaron servicios remotos ni datos de tiendas reales.
+- El preflight rechaza hosts fuera de `localhost`/`127.0.0.1`, URLs de base remota o bases sin `test`, `s4_6` o `locust` en el nombre. Tras la corrida se detuvieron la API temporal y el contenedor `gestion_neiva_s4_6_postgres`.
+
+### TDD y resultado
+
+- **RED → GREEN de rutas:** las pruebas detectaron la ausencia de `/api/v1`, el catálogo con `empresa_id` y el agrupamiento de URLs dinámicas. Resultado GREEN: `6 passed, 1 warning` en `tests/audit/test_s4_6_locust_contract.py` y `test_s4_6_locust_preflight.py`; Ruff y `compileall` verdes.
+- El smoke obligatorio validó registro → producto → venta antes de cargar. Se corrigió un dato sintético inválido (`example.test` rechazado por `EmailStr`) a `example.com`, sin enviar correo ni usar identidades reales.
+- **Corrida válida:** 50 usuarios virtuales, 60 s, `1,292` solicitudes agregadas, `0` fallos y `294` checkouts POS. El p95 de checkout fue **`1,000 ms`**, por lo que **NFR-01 = FAIL** frente a la meta `<300 ms`.
+- Evidencia fuente conservada: `docs/audits/evidence/s4-6-locust-2026-12-02T201337Z_stats.csv`, `.html` y `_summary.md`. Dos intentos incompletos de diagnóstico se retiraron; no son evidencia de entrega.
+
+> **Declaración de uso de IA:** La IA asistió en TDD, automatización local, análisis de la medición y documentación. La decisión de optimizar, ajustar la meta o aceptar el riesgo corresponde al equipo humano.
+
+---
+
+## Sesión 2026-12-02 — Propuesta S4-6C: diagnóstico de NFR-01
+
+- El equipo humano eligió la estrategia de diagnóstico y benchmark de checkout puro antes de cualquier optimización.
+- La IA analizó la evidencia S4-6B y observó que el periodo medido coexistió con registro de 50 empresas y creación de 150 productos; esos pasos incluyen bcrypt, validaciones y escrituras, por lo que no permiten atribuir la latencia a una fase única.
+- Se creó el diseño `docs/superpowers/specs/2026-12-02-nfr01-checkout-profiling-design.md` y se añadieron microtareas pendientes al plan. No se modificó código de producción, no se alteró el umbral NFR-01 y no se usaron secretos ni datos reales.
+- El equipo humano aprobó el diseño y autorizó el inicio de la ejecución nativa el 2026-12-02. Se creó el plan ejecutable `docs/superpowers/plans/2026-12-02-nfr01-checkout-profiling.md`; la implementación seguirá TDD y registrará RED/GREEN y evidencia final en esta bitácora.
+- **Tarea 1 completada:** se añadió `checkout_phase_duration_seconds` con fases fijas `tenancy`, `sale_initialize`, `stock_lock` y `commit`; la observación de `commit` ocurre después de `db.commit()` exitoso. TDD: RED por import inexistente → GREEN `tests/unit/test_checkout_phase_metrics.py` (`1 passed`), Ruff y compileall verdes.
+- **Ruling ambiental:** la primera variante de prueba con `TestClient` bloqueó antes de entrar a la aplicación en la creación del loop Proactor de Windows (`tests/conftest.py:91`, capturado con faulthandler). Se sustituyó por prueba directa del `CollectorRegistry` y aserción de orden de fuente; el comportamiento HTTP continúa cubierto por pruebas S4-5/CI. La IA registró la decisión y su límite.
+- **Tarea 2 en curso:** ruta temporal, limpieza idempotente y escenario checkout-only ya están en GREEN (`5 passed`); falta conectar el aprovisionamiento de 50 fixtures sintéticas y producir la nueva corrida de evidencia.
+
+> **Declaración de uso de IA:** La IA asistió en análisis de evidencia y documentación de la propuesta. La aprobación del diseño, las decisiones de optimización y la validación final corresponden al equipo humano.
+
+---
+
+## Sesión 2026-12-02 / 2026-12-03 UTC — S4-6C: perfil checkout-only y resultado NFR-01
+
+### Alcance ejecutado y controles de seguridad
+
+- Se implementó el diseño humano aprobado de checkout-only en la rama
+  `Tomasberserk/s4-6-cierre-mvp`: `checkout_phase_duration_seconds` usa solo
+  las labels fijas `tenancy`, `sale_initialize`, `stock_lock` y `commit`, sin
+  UUID, tenant, token, producto ni otra PII. La fase `commit` se observa solo
+  después de `db.commit()` exitoso.
+- Antes de iniciar Locust se generaron 50 tenants, administradores y productos
+  sintéticos independientes. Las credenciales devueltas vivieron únicamente en
+  un JSON único del directorio temporal del sistema y el runner lo eliminó en
+  `finally`; no se escribió token alguno en el repositorio ni en los artefactos.
+- El escenario ejecutó exclusivamente ventas POS; registro, catálogo,
+  dashboard y reportes quedaron fuera del reloj de 60 s. Se usó PostgreSQL 16
+  y API locales temporales (`127.0.0.1`) y se apagaron al terminar. No se leyó
+  `.env`, no se consultó Render ni se usaron datos de tiendas reales.
+
+### TDD y verificaciones
+
+- **RED Task 1:** import de `record_checkout_phase_duration` inexistente.
+  **GREEN:** `tests/unit/test_checkout_phase_metrics.py` → `1 passed`;
+  verificación de labels finitas y orden `db.commit()` antes de métrica.
+- **RED Task 2:** import de `create_checkout_fixtures` inexistente y luego
+  fixtures faltantes/malformados. **GREEN:** contratos de preflight validan
+  provisión, limpieza temporal, ruta única y rechazo explícito de fixture
+  inválido.
+- **RED Task 3:** import de `checkout_phase_p95_bounds` y de
+  `evaluate_nfr01_status` inexistentes. **GREEN final:** pruebas dirigidas de
+  perfil y métricas → **`10 passed, 2 warnings`**; Ruff en producción/runner/
+  pruebas, `compileall` y `git diff --check` verdes. Los dos warnings son los
+  conocidos de Starlette/httpx y monkey-patch tardío de Locust durante la prueba
+  `runpy`; no son fallo funcional del benchmark.
+
+### Resultado reproducible
+
+- Locust checkout-only: **50 usuarios**, **60 s**, **1,264** solicitudes POS,
+  **0 fallos**, p95 HTTP **`3,600 ms`**. Por tanto **NFR-01 = FAIL** frente a
+  la meta estricta `<300 ms`.
+- Cotas superiores p95 de histogramas Prometheus: `tenancy=100 ms`,
+  `sale_initialize=100 ms`, `stock_lock=100 ms`, `commit=300 ms`. Esas fases
+  no explican por sí solas todo el p95 HTTP; se registró el hallazgo sin
+  inferir una causa ni aplicar optimizaciones especulativas.
+- Evidencia conservada: `docs/audits/evidence/
+  s4-6-locust-2026-12-03T002234Z_{stats.csv,html,summary.md}`. La corrida
+  anterior S4-6B se conserva como antecedente histórico; la matriz canónica
+  apunta a esta medición aislada más representativa.
+
+> **Declaración de uso de IA:** La IA asistió en instrumentación, pruebas TDD,
+> ejecución controlada local y documentación de evidencia. La meta de
+> rendimiento, una futura optimización o la aceptación del riesgo siguen siendo
+> decisiones y validación final del equipo humano.
+
+### Límite de verificación local antes de revisión
+
+- Se intentó `pytest tests -q --cov=app --cov-fail-under=80`; el proceso quedó
+  sin progreso local bajo Windows/Proactor durante más de tres minutos y se
+  detuvieron exclusivamente los dos procesos de pytest creados para ese
+  comando. No se alteró código ni se marcó la suite como aprobada.
+- Sustituto temporal verificable antes de CI: `13 passed` en contratos Locust,
+  preflight e instrumentación; Ruff aprobado, `lint-imports` con **8 contratos
+  kept**, `compileall` y `git diff --check` sin errores. La certificación
+  completa de regresión/cobertura queda pendiente de CI Linux y revisión
+  independiente, conforme al flujo `feature → dev → main`.

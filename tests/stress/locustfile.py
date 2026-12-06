@@ -1,6 +1,10 @@
-import uuid
 import random
-from locust import HttpUser, task, between
+import uuid
+
+from locust import HttpUser, between, task
+
+API_PREFIX = "/api/v1"
+
 
 class UsuarioPOS(HttpUser):
     # Tiempo de espera aleatorio entre peticiones (simula la velocidad de operacion del cajero)
@@ -31,7 +35,12 @@ class UsuarioPOS(HttpUser):
             "rol": "admin"
         }
         
-        with self.client.post("/auth/registro-completo", json=payload_registro, catch_response=True) as response:
+        with self.client.post(
+            f"{API_PREFIX}/auth/registro-completo",
+            json=payload_registro,
+            name=f"{API_PREFIX}/auth/registro-completo",
+            catch_response=True,
+        ) as response:
             if response.status_code == 201:
                 data = response.json()
                 self.token = data.get("access_token")
@@ -53,9 +62,13 @@ class UsuarioPOS(HttpUser):
                     "precio_venta": round(random.uniform(3500, 8000), 2),
                     "cantidad_actual": 100.0,
                     "unidad_medida": "unidad",
-                    "empresa_id": self.empresa_id
                 }
-                with self.client.post("/productos/", json=payload_producto, catch_response=True) as p_res:
+                with self.client.post(
+                    f"{API_PREFIX}/productos",
+                    json=payload_producto,
+                    name=f"{API_PREFIX}/productos",
+                    catch_response=True,
+                ) as p_res:
                     if p_res.status_code == 201:
                         p_data = p_res.json()
                         self.productos.append(p_data.get("id"))
@@ -67,19 +80,25 @@ class UsuarioPOS(HttpUser):
     def ver_dashboard(self):
         """Simula al cajero mirando el Dashboard para ver las ventas e ingresos de hoy."""
         if self.empresa_id:
-            self.client.get(f"/dashboard/{self.empresa_id}")
+            self.client.get(
+                f"{API_PREFIX}/dashboard/{self.empresa_id}",
+                name=f"{API_PREFIX}/dashboard/:empresa_id",
+            )
 
     @task(4)
     def ver_inventario(self):
         """Simula al cajero cargando la grilla de productos en el POS."""
         if self.empresa_id:
-            self.client.get(f"/productos/{self.empresa_id}")
+            self.client.get(f"{API_PREFIX}/productos", name=f"{API_PREFIX}/productos")
 
     @task(2)
     def ver_reportes_financieros(self):
         """Simula al administrador cargando el reporte de ROI y analisis de reinversion."""
         if self.empresa_id:
-            self.client.get(f"/reportes/financieros/{self.empresa_id}")
+            self.client.get(
+                f"{API_PREFIX}/reportes/financieros/{self.empresa_id}",
+                name=f"{API_PREFIX}/reportes/financieros/:empresa_id",
+            )
 
     @task(3)
     def registrar_venta(self):
@@ -99,4 +118,8 @@ class UsuarioPOS(HttpUser):
                 "detalles": detalles
             }
             
-            self.client.post(f"/ventas/{self.empresa_id}", json=payload_venta)
+            self.client.post(
+                f"{API_PREFIX}/ventas/{self.empresa_id}",
+                json=payload_venta,
+                name=f"{API_PREFIX}/ventas/:empresa_id",
+            )

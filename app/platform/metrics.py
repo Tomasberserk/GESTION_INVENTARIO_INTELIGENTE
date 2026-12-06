@@ -38,10 +38,27 @@ SALES_COMPLETED_TOTAL = Counter(
     registry=METRICS_REGISTRY,
 )
 
+CHECKOUT_PHASES = frozenset({"tenancy", "sale_initialize", "stock_lock", "commit"})
+
+CHECKOUT_PHASE_DURATION_SECONDS = Histogram(
+    "checkout_phase_duration_seconds",
+    "Checkout latency by fixed internal phase without tenant or customer labels.",
+    ["phase"],
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1.0, 2.5, 5.0, 10.0),
+    registry=METRICS_REGISTRY,
+)
+
 
 def record_sale_completed() -> None:
     """Increment the global completed sales counter after a committed checkout."""
     SALES_COMPLETED_TOTAL.inc()
+
+
+def record_checkout_phase_duration(phase: str, elapsed_seconds: float) -> None:
+    """Observe one approved checkout phase while preventing label cardinality leaks."""
+    if phase not in CHECKOUT_PHASES:
+        raise ValueError(f"Fase de checkout inválida: {phase}")
+    CHECKOUT_PHASE_DURATION_SECONDS.labels(phase=phase).observe(elapsed_seconds)
 
 
 def render_prometheus_metrics() -> tuple[bytes, str]:

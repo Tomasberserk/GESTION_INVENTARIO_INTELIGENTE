@@ -1,4 +1,5 @@
 """Internal POS checkout and sales history operations (zero legacy service delegation)."""
+import time as time_module
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from typing import Any
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 from app import models
 from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.inventario.api.facade import InventarioFacade
-from app.platform.metrics import record_sale_completed
+from app.platform.metrics import record_checkout_phase_duration, record_sale_completed
 from app.pos_ventas.api.contracts import (
     SaleDetailDTO,
     SaleRecordDTO,
@@ -64,8 +65,13 @@ def execute_checkout(
             detail="No tienes permiso para operar en esta empresa",
         )
 
+    tenancy_started = time_module.perf_counter()
     AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
+    record_checkout_phase_duration(
+        "tenancy", time_module.perf_counter() - tenancy_started
+    )
 
+    sale_initialize_started = time_module.perf_counter()
     nueva_venta = models.Venta(
         empresa_id=empresa_id,
         total=Decimal("0.00"),
@@ -76,10 +82,14 @@ def execute_checkout(
     )
     db.add(nueva_venta)
     db.flush()
+    record_checkout_phase_duration(
+        "sale_initialize", time_module.perf_counter() - sale_initialize_started
+    )
 
     total_venta = Decimal("0.00")
 
     try:
+        stock_lock_started = time_module.perf_counter()
         # Orden determinista por producto_id antes de adquirir locks SELECT FOR UPDATE (ADR-003)
         detalles_ordenados = sorted(data.detalles, key=lambda item: str(item.producto_id))
         for item in detalles_ordenados:
@@ -103,10 +113,18 @@ def execute_checkout(
             )
             db.add(detalle)
 
+        record_checkout_phase_duration(
+            "stock_lock", time_module.perf_counter() - stock_lock_started
+        )
+
         nueva_venta.total = total_venta
 
         if commit:
+            commit_started = time_module.perf_counter()
             db.commit()
+            record_checkout_phase_duration(
+                "commit", time_module.perf_counter() - commit_started
+            )
             record_sale_completed()
         else:
             db.flush()

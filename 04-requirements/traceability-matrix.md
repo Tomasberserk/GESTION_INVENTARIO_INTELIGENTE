@@ -59,7 +59,7 @@
 
 | NFR-NN | Module | Design document | Verification gate | Status | Evidence / Gap |
 |---|---|---|---|---|---|
-| NFR-01 | `pos_ventas` | [`ADR-003`](../05-architecture/decisions/records/ADR-003-concurrencia-inventario-pos.md) | `tests/stress/locustfile.py` load run (`p95 < 300 ms` @ 50 tx) | `NO VERIFICADO` | Script existe, pero no hay corrida fechada ni percentiles registrados. |
+| NFR-01 | `pos_ventas` | [`ADR-003`](../05-architecture/decisions/records/ADR-003-concurrencia-inventario-pos.md) | `tests/stress/locust_checkout_only.py` load run (`p95 < 300 ms` @ 50 tx) | `FAIL` | Corrida aislada 2026-12-03 UTC: 50 usuarios / 60 s, `1,264` checkouts y 0 fallos; p95 HTTP `3,600 ms`, superior a `<300 ms`. Las cotas p95 de fases fueron tenancy `100 ms`, sale_initialize `100 ms`, stock_lock `100 ms` y commit `300 ms`; no atribuyen por sí solas el resto del tiempo. Evidencia: [`summary`](../docs/audits/evidence/s4-6-locust-2026-12-03T002234Z_summary.md), CSV y HTML asociados. |
 | NFR-02 | `auth_tenancy` | [`ADR-002`](../05-architecture/decisions/records/ADR-002-aislamiento-multitenant.md) | `tests/test_fase2_backend_rbac.py::test_aislamiento_multi_tenant_anti_idor` | `PASS` | `DAT-03` se cerró con migraciones `014`/`015`, aislamiento por fachada y pruebas verificadas; Run `#46940115549`. |
 | NFR-03 | `pos_ventas` | [`ADR-003`](../05-architecture/decisions/records/ADR-003-concurrencia-inventario-pos.md) | `tests/test_concurrencia_real.py::test_concurrencia_dos_ventas_compitiendo_stock_uno` + `tests/integration/postgres/` | `PASS` | Verificado contra PostgreSQL 16 en Run `#45914762624`. |
 | NFR-04 | whole artifact | [`rest-conventions.md`](../07-api/rest-conventions.md) · [`observability.md`](../13-operations/observability.md) | Health/readiness, métricas y monitor 99.5% uptime | `PARTIAL` | `/health/live`, `/health/ready` y política Redis/métricas están verificadas en S4-5; monitor externo de uptime en producción continúa `NO VERIFICADO`. |
@@ -77,7 +77,7 @@
 - **GAP-01 (Closed — Structural Mapping):** `HU-01..HU-12`, `BR-01..BR-12` y `NFR-01..NFR-10` están mapeados en esta matriz sin requisitos huérfanos.
 - **GAP-02 (Closed in CI — Run `#45914762624`):** `tests/integration/postgres/test_concurrencia_postgres.py` ya se ejecuta contra `postgres:16-alpine` en `.github/workflows/ci.yml` (`0 skipped`).
 - **GAP-03 (Closed — DAT-03):** `ADR-006`, las migraciones `014`/`015`, snapshots y fronteras de tenancy están implementados y cubiertos antes de S4-5; su evidencia vigente es Run `#46940115549`.
-- **GAP-04 (Open — Verification Evidence):** `NFR-01` (Locust), `NFR-04` (uptime en vivo), `NFR-06` (latencia real STT), `NFR-08` (onboarding `< 1 h`) y la verificación automatizada de payload Excel en `HU-12` permanecen `NO VERIFICADO` / `PARTIAL`.
+- **GAP-04 (Open — Verification and Performance):** `NFR-01` tiene evidencia checkout-only local válida pero está en `FAIL` (p95 HTTP `3,600 ms` frente a `<300 ms`, con 0 fallos); `NFR-04` (uptime en vivo), `NFR-06` (latencia real STT), `NFR-08` (onboarding `< 1 h`) y la verificación automatizada de payload Excel en `HU-12` permanecen `NO VERIFICADO` / `PARTIAL`.
 
 ---
 
