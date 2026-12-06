@@ -1598,8 +1598,17 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   `tests/test_owasp_security.py::test_auditoria_de_seguridad_logging`; no tiene
   diferencias frente a `dev`. Para obtener evidencia Linux exacta se cambió
   temporalmente la etapa de pruebas a `pytest -vv` manteniendo las compuertas de
-  cobertura. No se corrigió código de aplicación ni se atribuyó la causa sin
-  esa evidencia.
+  cobertura.
+- [Run `#47681655329`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47681655329)
+  terminó `success`: la prueba de auditoría pasó en Linux y la suite completó
+  **184 passed, 62 warnings, 70.76 s**, cobertura global **84.05%** y
+  `app/pos_ventas/*` **93%**. También aprobaron Ruff, 8 contratos de
+  import-linter, migraciones Alembic, E2E, pruebas móviles/Lighthouse y el
+  empaquetado Docker; se conservaron los artefactos `backend-coverage-xml`
+  (`16001585965`) y `frontend-mobile-qa-evidence` (`16001152892`). Por tanto,
+  no se atribuye el bloqueo previo a la prueba de auditoría ni se afirma una
+  causa raíz que los logs cancelados no probaron. Tras recoger la evidencia,
+  se restauró `pytest -q`; su nueva CI concisa será la certificación pendiente.
 
 > **Declaración de uso de IA:** La IA asistió en el análisis causal, TDD y
 > documentación. La revisión independiente de la PR y la promoción de ramas
