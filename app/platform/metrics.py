@@ -3,6 +3,7 @@
 Lives in app.platform and imports zero business modules (enforced by import-linter).
 Never attach high-cardinality or PII labels (empresa_id, email, product, UUID, JWT, message).
 """
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -100,9 +101,9 @@ def checkout_metric_snapshot(metrics: str) -> CheckoutMetricSnapshot:
             label.split("=", 1) for label in (match["labels"] or "").split(",") if label
         )
         upper_bound = labels.get("le", "").strip('"')
-        if not upper_bound or upper_bound == "+Inf":
+        if not upper_bound:
             continue
-        bucket = float(upper_bound)
+        bucket = math.inf if upper_bound == "+Inf" else float(upper_bound)
         count = float(match["count"])
         if match["name"] == "checkout_auth_duration_seconds":
             auth_buckets[bucket] = count

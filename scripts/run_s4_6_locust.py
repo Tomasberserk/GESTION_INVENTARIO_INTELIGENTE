@@ -245,6 +245,12 @@ def evaluate_nfr01_status(checkout_p95_ms: float, phase_p95_bounds: dict[str, fl
     return "PASS"
 
 
+def validate_nfr01_users(users: int) -> None:
+    """Preserve the fixed official NFR-01 workload separate from diagnostics."""
+    if users != 50:
+        raise ValueError("S4-6 exige exactamente 50 usuarios virtuales para NFR-01.")
+
+
 def write_summary(
     prefix: Path,
     users: int,
@@ -308,8 +314,7 @@ def main() -> int:
     args = parse_args()
     target = validate_local_http_target(args.host)
     database_url = validate_test_database_url(args.database_url)
-    if args.users != 50:
-        raise ValueError("S4-6 exige exactamente 50 usuarios virtuales para NFR-01.")
+    validate_nfr01_users(args.users)
     if not args.skip_migrations:
         run_migrations(database_url)
 

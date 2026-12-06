@@ -32,7 +32,9 @@ Uvicorn, PostgreSQL 16, pytest.
 - The canonical runner must still reject any user count other than 50 — Task 2
   test.
 - Per-level percentile calculations must use metric deltas, not cumulative
-  process counters — Task 1 test.
+  process counters. With two Uvicorn workers, phase/auth fields must be `N/D`
+  because a single in-memory `/metrics` scrape cannot aggregate both workers —
+  Task 1/3 tests.
 - Authentication timing must be emitted only for the canonical POS POST route
   and never contain user data — Task 1 test.
 - The runner must terminate only the Uvicorn process it launched, even when a
@@ -80,15 +82,21 @@ integral de regresión.
 - Produces `launch_local_uvicorn(port: int, workers: int, database_url: str) -> subprocess.Popen[str]`.
 - Produces `run_profile_matrix(...) -> Path` with dated CSV/Markdown evidence.
 
-- [ ] Write RED tests for off-local target rejection, fixed matrix validation,
+- [x] Write RED tests for off-local target rejection, fixed matrix validation,
   temporary fixture cleanup, child-PID-only termination and canonical runner’s
   unchanged 50-user guard.
-- [ ] Run RED: `pytest tests/audit/test_s4_6_capacity_profile.py -v`.
-- [ ] Implement the runner: use a local free port, launch Uvicorn only after
+- [x] Run RED: `pytest tests/audit/test_s4_6_capacity_profile.py -v`.
+- [x] Implement the runner: use a local free port, launch Uvicorn only after
   validating the test database, wait on `/health/live`, provision fixtures
   before each measured run, snapshot metrics before/after Locust, and terminate
   only its own child process in `finally`.
-- [ ] Run GREEN plus `ruff check scripts/run_s4_6_checkout_capacity_profile.py scripts/run_s4_6_locust.py tests/audit/test_s4_6_capacity_profile.py`.
+- [x] Run GREEN plus `ruff check scripts/run_s4_6_capacity_profile.py scripts/run_s4_6_locust.py tests/audit/test_s4_6_capacity_profile.py`.
+
+**Resultado Task 2 (2026-12-06):** RED por interfaz inexistente;
+GREEN `8 passed` para seguridad/orquestación y luego `13 passed` al integrar
+telemetría. El runner crea/termina exclusivamente sus hijos Uvicorn y limpia
+cada fixture temporal. La comparación de dos workers reporta solo p95 HTTP;
+las métricas de fase/auth quedan `N/D` por registros en memoria independientes.
 
 ### Task 3: Evidence contract and controlled matrix execution
 
@@ -98,7 +106,7 @@ integral de regresión.
 - Create: `docs/audits/evidence/s4-6d-checkout-capacity-<UTC>.{csv,md}` (generated)
 
 **Interfaces:**
-- Evidence CSV columns: `workers,users,requests,failures,rps,p50_ms,p95_ms,auth_p95_bound_ms,tenancy_p95_bound_ms,sale_initialize_p95_bound_ms,stock_lock_p95_bound_ms,commit_p95_bound_ms`.
+- Evidence CSV columns: `workers,users,requests,failures,rps,p50_ms,p95_ms,auth_p95_bound_ms,tenancy_p95_bound_ms,sale_initialize_p95_bound_ms,stock_lock_p95_bound_ms,commit_p95_bound_ms`; las columnas de fase/auth son `N/D` con dos workers.
 - Evidence Markdown records environment limits and only facts measured by the
   matrix; it reports NFR-01 status for the 50-user rows.
 

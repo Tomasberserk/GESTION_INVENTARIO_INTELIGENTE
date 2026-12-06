@@ -1652,3 +1652,28 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   sin progreso después de dos skips por la limitación Windows/Proactor ya
   conocida; no se la declara verde y se conserva CI Linux como evidencia de
   regresión integral.
+
+### Ejecución Task 2 — runner y limitación multiproceso
+
+- TDD RED por `run_migrations`/orquestador inexistentes; GREEN: `13 passed`
+  en las pruebas unitarias/auditoría de telemetría y runner, con Ruff,
+  `compileall` y `git diff --check` en verde.
+- El runner valida de forma previa una base PostgreSQL local de prueba, crea
+  únicamente procesos Uvicorn propios y los termina en `finally`; cada JSON de
+  fixtures con JWT sintéticos se elimina aun si un nivel falla. La evidencia
+  persistente solo guarda tiempos agregados.
+- Decisión técnica registrada antes de ejecutar carga: con `--workers 2` cada
+  proceso mantiene su propio registro Prometheus en memoria. Una sola llamada a
+  `/metrics` no agrega esas fases de modo fiable. Por ello se comparará el p95
+  HTTP real de Locust en ambos workers, pero `auth` y fases se declararán
+  `N/D` para dos workers; no se introducirá infraestructura de métricas
+  multiproceso únicamente para este diagnóstico.
+- Preflight de la matriz real: el acceso local a Docker falló porque el pipe de
+  Docker Engine no estaba disponible; `127.0.0.1:5432` tampoco aceptó conexión,
+  no se encontró `psql` nativo y la consulta de servicios no tuvo privilegios.
+  No se leyó `.env`, no se creó una base alternativa y no se dirigió carga a
+  ningún host remoto. La evidencia real queda pendiente de PostgreSQL local.
+
+> **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
+> del runner y documentación de sus límites. La decisión de interpretar los
+> resultados y autorizar cualquier optimización sigue correspondiendo al equipo humano.

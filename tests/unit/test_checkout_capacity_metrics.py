@@ -1,5 +1,7 @@
 """Contracts for S4-6D checkout capacity telemetry."""
 
+import math
+
 import pytest
 
 from app.dependencies import is_checkout_post_route
@@ -61,3 +63,30 @@ def test_checkout_metric_delta_rejects_counter_regression() -> None:
 
     with pytest.raises(ValueError, match="retrocedió"):
         checkout_metric_delta(before, after)
+
+
+def test_checkout_metric_delta_preserves_infinite_bucket_as_unbounded_p95() -> None:
+    """A saturated final bucket must remain unknown instead of being capped at 10s."""
+    before = checkout_metric_snapshot(
+        '\n'.join(
+            [
+                'checkout_auth_duration_seconds_bucket{le="10.0"} 0',
+                'checkout_auth_duration_seconds_bucket{le="+Inf"} 0',
+            ]
+        )
+    )
+    after = checkout_metric_snapshot(
+        '\n'.join(
+            [
+                'checkout_auth_duration_seconds_bucket{le="10.0"} 0',
+                'checkout_auth_duration_seconds_bucket{le="+Inf"} 2',
+            ]
+        )
+    )
+
+    delta = checkout_metric_delta(before, after)
+
+    from scripts.run_s4_6_capacity_profile import p95_bucket_bound_ms
+
+    assert delta.auth_buckets == {10.0: 0.0, math.inf: 2.0}
+    assert p95_bucket_bound_ms(delta.auth_buckets) is None

@@ -13,7 +13,8 @@ causa ni relajar el requisito.
 - Medir checkout sintético aislado con 1, 10, 25 y 50 usuarios, cada nivel en
   una corrida separada, y conservar p50/p95, solicitudes, fallos y RPS.
 - Capturar deltas de histogramas entre inicio y fin de cada corrida para las
-  fases existentes y una medición fija de autenticación del checkout.
+  fases existentes y una medición fija de autenticación del checkout cuando
+  hay un solo worker.
 - Comparar exactamente la misma matriz con 1 y 2 workers de Uvicorn sobre
   PostgreSQL local de prueba, sin modificar Render ni producción.
 - Producir una tabla de evidencia que permita decidir una única optimización
@@ -36,9 +37,13 @@ causa ni relajar el requisito.
    creó él mismo, con `--workers 1` y `--workers 2`, y los detiene en `finally`.
    Reutiliza PostgreSQL con nombre de prueba validado y crea fixtures sintéticas
    fuera de cada reloj de Locust.
-3. El runner toma un snapshot de `/metrics` después del aprovisionamiento y
-   otro al finalizar cada nivel. Calcula percentiles de los deltas, no de los
-   contadores acumulados. Las labels continúan finitas y libres de PII.
+3. Con un solo worker, el runner toma un snapshot de `/metrics` después del
+   aprovisionamiento y otro al finalizar cada nivel. Calcula cotas p95 a partir
+   de deltas, no de los contadores acumulados. Con dos workers, el p95 HTTP de
+   Locust sigue siendo válido, pero las fases y autenticación se registran como
+   `N/D`: cada worker posee un registro Prometheus en memoria independiente y
+   una única consulta no los agrega honestamente. Las labels continúan finitas
+   y libres de PII.
 4. La dependencia de autenticación observa únicamente solicitudes `POST` a la
    ruta canónica de venta en un histograma sin labels dinámicas. Las cuatro
    fases actuales no cambian; la nueva señal separa autenticación de la parte
@@ -59,7 +64,8 @@ causa ni relajar el requisito.
 ## Criterios de salida
 
 - RED→GREEN para validaciones locales, niveles `1,10,25,50`, workers `1,2`,
-  snapshots delta y ausencia de PII/labels dinámicas.
+  snapshots delta para un worker, marca `N/D` verificable para fases de dos
+  workers y ausencia de PII/labels dinámicas.
 - Evidencia fechada y reproducible; cada corrida conserva `FAIL` si p95 no es
   estrictamente menor que 300 ms.
 - Se presenta al equipo una recomendación única: cambio de workers, ajuste de
