@@ -1579,3 +1579,20 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   kept**, `compileall` y `git diff --check` sin errores. La certificación
   completa de regresión/cobertura queda pendiente de CI Linux y revisión
   independiente, conforme al flujo `feature → dev → main`.
+
+### Corrección de aislamiento detectada en la primera CI de la PR
+
+- La PR `feature → dev` inició CI Linux; frontend, móvil y Lighthouse quedaron
+  verdes, pero el job backend quedó sin progreso en la suite completa. La
+  evidencia de flujo identificó una causa concreta: el módulo de escenario
+  importaba `locust` antes de validar `S4_6_LOCUST_FIXTURE`; Locust ejecuta
+  monkey-patches globales de gevent incluso cuando el fixture es inválido.
+- Se añadió primero una prueba RED que exige validar el fixture antes de esa
+  importación. La implementación difirió `from locust import ...` hasta después
+  de `load_checkout_fixtures()`. GREEN: `11 passed, 1 warning` (solo el warning
+  histórico Starlette/httpx), Ruff y `compileall` verdes. La corrida bloqueada
+  fue solicitada para cancelación y la nueva CI será la evidencia decisoria.
+
+> **Declaración de uso de IA:** La IA asistió en el análisis causal, TDD y
+> documentación. La revisión independiente de la PR y la promoción de ramas
+> continúan bajo decisión humana y CI.

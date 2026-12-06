@@ -5,8 +5,6 @@ import os
 from itertools import cycle
 from pathlib import Path
 
-from locust import HttpUser, between, task
-
 API_PREFIX = "/api/v1"
 
 
@@ -32,6 +30,10 @@ def load_checkout_fixtures() -> list[dict[str, str]]:
 
 _fixtures = load_checkout_fixtures()
 _fixture_cycle = cycle(_fixtures)
+
+# The fixture guard deliberately runs before Locust imports, whose gevent setup
+# globally monkey-patches the process.  This keeps invalid-input tests isolated.
+from locust import HttpUser, between, task  # noqa: E402
 
 
 class CheckoutOnlyUser(HttpUser):

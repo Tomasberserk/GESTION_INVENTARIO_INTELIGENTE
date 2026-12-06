@@ -107,6 +107,13 @@ def test_checkout_only_scenario_contains_no_non_checkout_business_requests() -> 
         assert forbidden not in source
 
 
+def test_invalid_fixture_fails_before_locust_can_apply_global_monkeypatches() -> None:
+    """Fixture preflight must not mutate the test process through Locust imports."""
+
+    source = CHECKOUT_SCENARIO.read_text(encoding="utf-8")
+    assert source.index("_fixtures = load_checkout_fixtures()") < source.index("from locust import")
+
+
 def test_checkout_only_scenario_rejects_missing_or_malformed_fixture(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
