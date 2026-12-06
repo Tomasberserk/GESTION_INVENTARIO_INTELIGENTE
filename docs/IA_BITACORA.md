@@ -1580,18 +1580,26 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   completa de regresión/cobertura queda pendiente de CI Linux y revisión
   independiente, conforme al flujo `feature → dev → main`.
 
-### Corrección de aislamiento detectada en la primera CI de la PR
+### Diagnóstico de aislamiento y trazabilidad de CI en la PR
 
 - La PR `feature → dev` inició CI Linux; frontend, móvil y Lighthouse quedaron
-  verdes, pero el job backend quedó sin progreso en la suite completa. La
-  evidencia de flujo identificó una causa concreta: el módulo de escenario
+  verdes, pero el job backend quedó sin progreso en la suite completa. Se
+  identificó y eliminó un riesgo real de aislamiento: el módulo de escenario
   importaba `locust` antes de validar `S4_6_LOCUST_FIXTURE`; Locust ejecuta
   monkey-patches globales de gevent incluso cuando el fixture es inválido.
 - Se añadió primero una prueba RED que exige validar el fixture antes de esa
   importación. La implementación difirió `from locust import ...` hasta después
   de `load_checkout_fixtures()`. GREEN: `11 passed, 1 warning` (solo el warning
-  histórico Starlette/httpx), Ruff y `compileall` verdes. La corrida bloqueada
-  fue solicitada para cancelación y la nueva CI será la evidencia decisoria.
+  histórico Starlette/httpx), Ruff y `compileall` verdes. La segunda CI siguió
+  sin progreso, por lo que ese riesgo no se declara causa raíz del bloqueo.
+- La salida `-q` de ambas CI llegaba a **72/184** pruebas (39 %) y quedaba
+  detenida antes de emitir el siguiente punto. La colección local determinó que
+  la prueba número 73 es
+  `tests/test_owasp_security.py::test_auditoria_de_seguridad_logging`; no tiene
+  diferencias frente a `dev`. Para obtener evidencia Linux exacta se cambió
+  temporalmente la etapa de pruebas a `pytest -vv` manteniendo las compuertas de
+  cobertura. No se corrigió código de aplicación ni se atribuyó la causa sin
+  esa evidencia.
 
 > **Declaración de uso de IA:** La IA asistió en el análisis causal, TDD y
 > documentación. La revisión independiente de la PR y la promoción de ramas
