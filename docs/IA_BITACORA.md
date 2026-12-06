@@ -1673,6 +1673,14 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   no se encontró `psql` nativo y la consulta de servicios no tuvo privilegios.
   No se leyó `.env`, no se creó una base alternativa y no se dirigió carga a
   ningún host remoto. La evidencia real queda pendiente de PostgreSQL local.
+- Actualización del preflight: Docker Engine llegó a estado saludable y el
+  contenedor `gestion_neiva_postgres` publicó `5432`. Se aprovisionaron
+  exclusivamente `gestion_s4_6_test` y un rol de prueba separado; la conexión
+  por TCP funciona dentro de Docker. Sin embargo, el proceso de esta sesión no
+  puede abrir ese socket local (el cliente recibe un bloqueo de Windows antes
+  de ejecutar el perfil). No se generó una matriz parcial ni se cambió el
+  diseño hacia una red Docker interna sin aprobación. La evidencia queda
+  pendiente de la misma orden ejecutada desde una terminal local autorizada.
 
 > **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
 > del runner y documentación de sus límites. La decisión de interpretar los
