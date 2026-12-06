@@ -1608,7 +1608,12 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   (`16001585965`) y `frontend-mobile-qa-evidence` (`16001152892`). Por tanto,
   no se atribuye el bloqueo previo a la prueba de auditoría ni se afirma una
   causa raíz que los logs cancelados no probaron. Tras recoger la evidencia,
-  se restauró `pytest -q`; su nueva CI concisa será la certificación pendiente.
+  se restauró `pytest -q`.
+- La certificación concisa final, [Run `#47682163687`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47682163687)
+  sobre `4b1ab51`, terminó `success`: backend, frontend y paquete Docker en
+  verde; los hooks de deploy fueron omitidos correctamente porque no se creó un
+  tag de versión. La rama feature queda lista para revisión independiente hacia
+  `dev`; S4-6 sigue abierta exclusivamente por el resultado `FAIL` de NFR-01.
 
 > **Declaración de uso de IA:** La IA asistió en el análisis causal, TDD y
 > documentación. La revisión independiente de la PR y la promoción de ramas
