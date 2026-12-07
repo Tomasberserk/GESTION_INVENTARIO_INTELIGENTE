@@ -179,11 +179,13 @@ Faltan aceptación humana y CI remoto.
   verifica 1/10/25 usuarios, pero un timeout de preparación bloqueó 50.
   El [intento 211212Z](../../audits/evidence/s4-6d-checkout-capacity-2026-12-07T211212Z.md)
   registra la ventana excesiva, su exclusión y detención explícita.
-- [ ] Certificar la revisión publicada en CI Linux de la PR #2 hacia dev.
-  La regresión Linux inicial tuvo 210 passed, global 84,61% y POS 95%; la
-  ampliación HTTP local se interrumpió en Windows y no se declara exitosa.
+- [x] Certificar la revisión publicada en CI Linux de la PR #2 hacia dev:
+  [Run #47922220750](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47922220750),
+  commit `d9a17f5`, 223 passed, cero fallos/skips; global 84,61% y POS 95%.
+  Backend, frontend y Docker verdes; deploy omitido por ser PR. La ampliación
+  HTTP local se interrumpió en Windows y no se declara exitosa.
 
-Publicación autorizada en feature, sin merge. NFR-01 permanece FAIL histórico.
+Publicación ejecutada en feature, sin merge. NFR-01 permanece FAIL histórico.
 Bitácora y estados vigentes: `docs/IA_BITACORA.md` y `PLAN_ACTIVO.md`.
 
 - Spec coverage: Tasks 1–3 produce the protected measurements and evidence;

@@ -1,14 +1,15 @@
 # 04 — Traceability Matrix
 
 - **Last audit:** 2026-12-02 (S4-6 reconciliation — evidence package in progress)
+- **NFR-01 / NFR-07 update:** 2026-12-07 (partial load evidence and published CI verification).
 - **Evidence policy:** Status values follow `PASS`, `PARTIAL`, `FAIL`, or `NO VERIFICADO`. No item is marked `PASS` without an executable CI run, artifact, or direct repository verification.
 
-> **Evidencia vigente de calidad:** GitHub Actions Run `#46940115549` sobre
-> `20360ed` ejecutó `165 passed, 0 failed, 0 skipped`, cobertura global
-> `83.99%`, cobertura de `app/pos_ventas/*` `95%`, ocho contratos de
+> **Evidencia vigente de calidad:** [GitHub Actions Run #47922220750](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47922220750) sobre
+> `d9a17f5` ejecutó `223 passed, 0 failed, 0 skipped`, cobertura global
+> `84.61%`, cobertura de `app/pos_ventas/*` `95%`, ocho contratos de
 > `lint-imports` y empaquetado Docker exitoso. Las referencias previas a Runs
 > de Sprints 1–2 se conservan como trazabilidad histórica; esta corrida es la
-> fuente vigente para el estado del MVP tras S4-5.
+> fuente vigente para la revisión publicada. El rendimiento NFR-01 continúa abierto.
 
 ## User stories (`HU-01` .. `HU-12`)
 
@@ -65,7 +66,7 @@
 | NFR-04 | whole artifact | [`rest-conventions.md`](../07-api/rest-conventions.md) · [`observability.md`](../13-operations/observability.md) | Health/readiness, métricas y monitor 99.5% uptime | `PARTIAL` | `/health/live`, `/health/ready` y política Redis/métricas están verificadas en S4-5; monitor externo de uptime en producción continúa `NO VERIFICADO`. |
 | NFR-05 | `auth_tenancy` | [`rest-conventions.md`](../07-api/rest-conventions.md) | `tests/test_auth.py::test_me_sin_token` + `test_store_journey_e2e.py` | `PASS` | Run `#45914762624`. |
 | NFR-06 | `agente_ia` | [`overview.md`](../01-context/overview.md) | `tests/test_llm_provider_smoke.py::test_telemetry_exact_semantics` + benchmark sintético fechado | `PARTIAL` | Objetivo aprobado: p95 STT `<5 s` incluyendo red/proveedor. Telemetría `PASS`; medición real queda pendiente de S4-6 y no se infiere de CI. |
-| NFR-07 | whole artifact | [`modular-monolith.md`](../05-architecture/modular-monolith.md) | `.github/workflows/ci.yml` (`--cov-fail-under=80` y `pos_ventas >= 90%`) | `PASS` | Run `#46940115549`: `83.99%` global y `95%` en `app/pos_ventas/*`; artefacto `backend-coverage-xml`. |
+| NFR-07 | whole artifact | [`modular-monolith.md`](../05-architecture/modular-monolith.md) | `.github/workflows/ci.yml` (`--cov-fail-under=80` y `pos_ventas >= 90%`) | `PASS` | [Run #47922220750](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47922220750), `d9a17f5`: `84.61%` global y `95%` POS; 223 passed, 0 skipped; artefacto `backend-coverage-xml` (16106525410). |
 | NFR-08 | whole artifact | [`local-setup.md`](../10-devops/local-setup.md) | Timed onboarding `< 1 h` usando `make dev` o `dev.ps1` | `NO VERIFICADO` | Guía presente, pero sin registro cronometrado de instalación desde cero por un tercero. |
 | NFR-09 | whole artifact | [`observability.md`](../13-operations/observability.md) | Logging JSON, métricas Prometheus y pruebas de seguridad | `PASS` | S4-5 incorporó contadores/histogramas y probes; verificado en Run `#46940115549`. |
 | NFR-10 | whole artifact | [`scope.md`](../01-context/scope.md) | `frontend/tests/voice/lateResponse.test.mjs`, Playwright `360×800` y Lighthouse `>= 90` | `PASS` *(público CI)* / `PARTIAL` *(autenticado local)* | Run `#46019358053`: Voice `4/4`, Playwright público `3 passed / 1 skipped`, Lighthouse `95/90/90`, artefacto `frontend-mobile-qa-evidence` (`id: 15206887974`); autenticado `4 passed` local. |

@@ -1952,6 +1952,19 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   retiraron espacios de líneas vacías de los HTML; datos crudos preservados.
   `docker ps` y `docker network ls` filtrados por proyecto: cero recursos.
   Se publica la feature autorizada y se verifica CI antes de cualquier promoción.
+- **Publicación verificada:** commit `d9a17f5e41e478fd8bcee2588da4a59407ee7ac3`
+  (`feat(metrics): measure checkout auth and preserve partial load evidence`),
+  88 archivos en alcance. Push `85ab033..d9a17f5` a
+  `origin/Tomasberserk/s4-6-cierre-mvp`; `git ls-remote` confirmó igualdad con
+  HEAD. Se preservó `.superpowers/` sin stagear. `dev/main` no se modificaron.
+- **CI de la revisión publicada:** [Run #47922220750](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47922220750)
+  en la PR #2 hacia dev: backend `223 passed, 62 warnings in 62.31s`, cero
+  fallos/skips; cobertura global **84,61%** (4.185 statements, 644 sin cubrir),
+  POS **95%** (130 statements, 6 sin cubrir). Pasaron migraciones, ocho
+  contratos, E2E SQLite, frontend y empaquetado Docker. Deploy omitido por PR.
+  Artefactos: cobertura `16106525410` y móvil `16106505403`, ambos disponibles.
+  Este registro posterior modifica únicamente documentación; no convierte la
+  evidencia parcial de rendimiento en cumplimiento de NFR-01.
 
 > **Declaración IA:** La IA asistió en implementación, pruebas, revisión y
 > documentación. La aceptación final y decisiones de optimización pertenecen
