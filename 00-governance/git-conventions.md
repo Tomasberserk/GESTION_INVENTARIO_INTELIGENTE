@@ -11,7 +11,8 @@ main                    Production. Deploys to live environment upon release tag
         |-- hotfix/<description>  Urgent patch branched directly from main
 ```
 
-- Direct commits to `main` and `dev` are strictly blocked by branch protection.
+- **Flujo vigente:** `feature → dev → main`. Toda tarea inicia en una rama `feat/`, `fix/`, `chore/` o `codex/`; pasa a `dev` solo tras revisión independiente y CI verde; `main` recibe únicamente una promoción auditada desde `dev`.
+- La protección remota de ramas debe configurarse en GitHub antes del primer despliegue. Mientras tanto, el equipo aplica esta regla manualmente y registra cada promoción en el PR, el log de CI y `PLAN_ACTIVO.md`.
 - One branch represents exactly one task or story and is deleted immediately after merge.
 
 ## Branch naming
@@ -36,6 +37,7 @@ Format: `type(scope): imperative, lowercase, no trailing period`
 - **Squash and merge** for feature branches merging into `dev` (preserves clean history).
 - **Green CI required:** GitHub Actions `build`, `boundary-check`, and `test` must pass.
 - **Docs updated:** Pull request must include doc changes if behavior changed.
+- **Promotion to `main`:** requires the prior merge into `dev`, a fresh green CI run, and an auditor distinct from the implementer.
 
 ---
 

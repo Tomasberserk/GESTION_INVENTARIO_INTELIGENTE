@@ -1,7 +1,15 @@
 # 04 — Traceability Matrix
 
-- **Last audit:** 2026-11-27 (Documentation & Governance Stabilization — Javela)
+- **Last audit:** 2026-12-02 (S4-6 reconciliation — evidence package in progress)
+- **NFR-01 / NFR-07 update:** 2026-12-07 (partial load evidence and published CI verification).
 - **Evidence policy:** Status values follow `PASS`, `PARTIAL`, `FAIL`, or `NO VERIFICADO`. No item is marked `PASS` without an executable CI run, artifact, or direct repository verification.
+
+> **Evidencia vigente de calidad:** [GitHub Actions Run #47922220750](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47922220750) sobre
+> `d9a17f5` ejecutó `223 passed, 0 failed, 0 skipped`, cobertura global
+> `84.61%`, cobertura de `app/pos_ventas/*` `95%`, ocho contratos de
+> `lint-imports` y empaquetado Docker exitoso. Las referencias previas a Runs
+> de Sprints 1–2 se conservan como trazabilidad histórica; esta corrida es la
+> fuente vigente para la revisión publicada. El rendimiento NFR-01 continúa abierto.
 
 ## User stories (`HU-01` .. `HU-12`)
 
@@ -52,25 +60,25 @@
 
 | NFR-NN | Module | Design document | Verification gate | Status | Evidence / Gap |
 |---|---|---|---|---|---|
-| NFR-01 | `pos_ventas` | [`ADR-003`](../05-architecture/decisions/records/ADR-003-concurrencia-inventario-pos.md) | `tests/stress/locustfile.py` load run (`p95 < 300 ms` @ 50 tx) | `NO VERIFICADO` | Script existe, pero no hay corrida fechada ni percentiles registrados. |
-| NFR-02 | `auth_tenancy` | [`ADR-002`](../05-architecture/decisions/records/ADR-002-aislamiento-multitenant.md) | `tests/test_fase2_backend_rbac.py::test_aislamiento_multi_tenant_anti_idor` | `PARTIAL` | Pruebas API anti-IDOR `PASS` (Run `#45914762624`); `DAT-03` (4 FKs cruzadas) pendiente de `S3-2`/`S3-3`. |
+| NFR-01 | `pos_ventas` | [`ADR-003`](../05-architecture/decisions/records/ADR-003-concurrencia-inventario-pos.md) | `tests/stress/locust_checkout_only.py` (`p95 < 300 ms` @ 50 usuarios) | `FAIL` | Benchmark canónico de 60 s: p95 `3.600 ms`, 1.264 checkouts, 0 fallos ([2026-12-03](../docs/audits/evidence/s4-6-locust-2026-12-03T002234Z_summary.md)). Diagnóstico S4-6D/G **PARCIAL**: [210210Z](../docs/audits/evidence/s4-6d-checkout-capacity-2026-12-07T210210Z.md) completó 1/10/25 usuarios con 123/227/476 respuestas y p95 94/2.800/5.100 ms; cero fallos HTTP y diez poblaciones de histogramas coincidentes por nivel. Se abortó al preparar 50 usuarios por timeout de registro. [211212Z](../docs/audits/evidence/s4-6d-checkout-capacity-2026-12-07T211212Z.md) fue interrumpida: a 10 usuarios la ventana activa se extendió a 56,71 s y p95 a 68 s; no comparable con 30 s. Docker compartido: 2 CPU/1,86 GiB, seis contenedores ajenos. No certifica 50 usuarios, producción ni causa exclusiva. Se preserva la [matriz histórica completa](../docs/audits/evidence/s4-6d-checkout-capacity-2026-12-07T195547Z.md). |
+| NFR-02 | `auth_tenancy` | [`ADR-002`](../05-architecture/decisions/records/ADR-002-aislamiento-multitenant.md) | `tests/test_fase2_backend_rbac.py::test_aislamiento_multi_tenant_anti_idor` | `PASS` | `DAT-03` se cerró con migraciones `014`/`015`, aislamiento por fachada y pruebas verificadas; Run `#46940115549`. |
 | NFR-03 | `pos_ventas` | [`ADR-003`](../05-architecture/decisions/records/ADR-003-concurrencia-inventario-pos.md) | `tests/test_concurrencia_real.py::test_concurrencia_dos_ventas_compitiendo_stock_uno` + `tests/integration/postgres/` | `PASS` | Verificado contra PostgreSQL 16 en Run `#45914762624`. |
-| NFR-04 | whole artifact | [`rest-conventions.md`](../07-api/rest-conventions.md) · [`observability.md`](../13-operations/observability.md) | `tests/test_owasp_security.py::test_deep_health_check_and_correlation_id` + monitor 99.5% uptime | `PARTIAL` | Endpoint `/health` verificado en tests (`PASS`); monitor de uptime 99.5% en producción `NO VERIFICADO` y política Redis desalineada (`OBS-03`). |
+| NFR-04 | whole artifact | [`rest-conventions.md`](../07-api/rest-conventions.md) · [`observability.md`](../13-operations/observability.md) | Health/readiness, métricas y monitor 99.5% uptime | `PARTIAL` | `/health/live`, `/health/ready` y política Redis/métricas están verificadas en S4-5; monitor externo de uptime en producción continúa `NO VERIFICADO`. |
 | NFR-05 | `auth_tenancy` | [`rest-conventions.md`](../07-api/rest-conventions.md) | `tests/test_auth.py::test_me_sin_token` + `test_store_journey_e2e.py` | `PASS` | Run `#45914762624`. |
-| NFR-06 | `agente_ia` | [`overview.md`](../01-context/overview.md) | `tests/test_llm_provider_smoke.py::test_telemetry_exact_semantics` | `PARTIAL` | Semántica de telemetría probada (`PASS`); benchmark real de roundtrip STT Whisper + FSM `< 3.0 s` en red viva `NO VERIFICADO`. |
-| NFR-07 | whole artifact | [`modular-monolith.md`](../05-architecture/modular-monolith.md) | `.github/workflows/ci.yml` (`--cov-fail-under=80` y `pos_ventas >= 90%`) | `PASS` | Run `#45914762624`: `81.20%` global, `100%` `pos_ventas`, artefacto `backend-coverage-xml` (`id: 15162095976`). |
+| NFR-06 | `agente_ia` | [`overview.md`](../01-context/overview.md) | `tests/test_llm_provider_smoke.py::test_telemetry_exact_semantics` + benchmark sintético fechado | `PARTIAL` | Objetivo aprobado: p95 STT `<5 s` incluyendo red/proveedor. Telemetría `PASS`; medición real queda pendiente de S4-6 y no se infiere de CI. |
+| NFR-07 | whole artifact | [`modular-monolith.md`](../05-architecture/modular-monolith.md) | `.github/workflows/ci.yml` (`--cov-fail-under=80` y `pos_ventas >= 90%`) | `PASS` | [Run #47922220750](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47922220750), `d9a17f5`: `84.61%` global y `95%` POS; 223 passed, 0 skipped; artefacto `backend-coverage-xml` (16106525410). |
 | NFR-08 | whole artifact | [`local-setup.md`](../10-devops/local-setup.md) | Timed onboarding `< 1 h` usando `make dev` o `dev.ps1` | `NO VERIFICADO` | Guía presente, pero sin registro cronometrado de instalación desde cero por un tercero. |
-| NFR-09 | whole artifact | [`observability.md`](../13-operations/observability.md) | `tests/test_owasp_security.py::test_auditoria_de_seguridad_logging` | `PASS` | Logging JSON con `correlationId` verificado en Run `#45914762624` (métricas `OBS-02` siguen pendientes). |
+| NFR-09 | whole artifact | [`observability.md`](../13-operations/observability.md) | Logging JSON, métricas Prometheus y pruebas de seguridad | `PASS` | S4-5 incorporó contadores/histogramas y probes; verificado en Run `#46940115549`. |
 | NFR-10 | whole artifact | [`scope.md`](../01-context/scope.md) | `frontend/tests/voice/lateResponse.test.mjs`, Playwright `360×800` y Lighthouse `>= 90` | `PASS` *(público CI)* / `PARTIAL` *(autenticado local)* | Run `#46019358053`: Voice `4/4`, Playwright público `3 passed / 1 skipped`, Lighthouse `95/90/90`, artefacto `frontend-mobile-qa-evidence` (`id: 15206887974`); autenticado `4 passed` local. |
 
-*Nota.* Fuente: Elaboración propia con base en evidencia CI verificable (2026-11-27).
+*Nota.* Fuente: Elaboración propia con base en evidencia CI verificable vigente (2026-12-02).
 
 ## Gaps
 
 - **GAP-01 (Closed — Structural Mapping):** `HU-01..HU-12`, `BR-01..BR-12` y `NFR-01..NFR-10` están mapeados en esta matriz sin requisitos huérfanos.
 - **GAP-02 (Closed in CI — Run `#45914762624`):** `tests/integration/postgres/test_concurrencia_postgres.py` ya se ejecuta contra `postgres:16-alpine` en `.github/workflows/ci.yml` (`0 skipped`).
-- **GAP-03 (Open — Backend Sprint 3):** `BR-02`, `BR-03` y `BR-05` permanecen en `PARTIAL` hasta implementar `ADR-006` (`S3-2`..`S3-5`, migraciones `014` y `015`: retiro de 4 FKs cruzadas, retiro de cascades ORM y snapshots de producto en `detalles_venta`).
-- **GAP-04 (Open — Verification Evidence):** `NFR-01` (Locust), `NFR-04` (uptime en vivo), `NFR-06` (latencia real STT), `NFR-08` (onboarding `< 1 h`) y la verificación automatizada de payload Excel en `HU-12` permanecen `NO VERIFICADO` / `PARTIAL`.
+- **GAP-03 (Closed — DAT-03):** `ADR-006`, las migraciones `014`/`015`, snapshots y fronteras de tenancy están implementados y cubiertos antes de S4-5; su evidencia vigente es Run `#46940115549`.
+- **GAP-04 (Open — Verification and Performance):** `NFR-01` sigue `FAIL`. S4-6D/G separó conexión y SQL, pero la matriz quedó parcial por timeout de preparación y una ventana posterior excesiva. En el nivel válido de 25 usuarios las cotas p95 son pre-auth 2.500 ms, auth/conexión 1.000 ms y SQL DBAPI 250 ms. No se suman ni restan cotas, ni se atribuye todo el retraso al pool/SQL. Antes de optimizar se necesita una corrida estable de la matriz en recursos controlados; después, el benchmark canónico 50 usuarios/60 s. `NFR-04`, `NFR-06`, `NFR-08` y los demás gaps conservan sus estados previos.
 
 ---
 

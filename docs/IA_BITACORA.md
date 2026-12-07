@@ -1455,3 +1455,517 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Estado:** `S4-5` queda certificado y cerrado. El único sprint activo restante es `S4-6`.
 
 > **La IA asistió en instrumentación de métricas, separación de probes de salud, alineación CI/CD y documentación; las decisiones de arquitectura, configuración manual de secretos/servicios y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-12-02 — S4-6A: contrato OpenAPI, documentación canónica y flujo de ramas
+
+### Alcance y decisiones humanas respetadas
+
+- Se creó la rama local de integración `dev` desde `b0f7ed4` y la feature `Tomasberserk/s4-6-cierre-mvp` desde `dev`; `main` no fue reescrita ni modificada.
+- Se formalizó el flujo `feature → dev → main`: revisión independiente y CI verde antes de cada promoción; la protección remota de GitHub queda pendiente de configuración humana.
+- Se acordó conservar documentos históricos, corregir primero los canónicos y no eliminar archivos, `factory/`, Flutter/ADR-005 ni referencias heredadas durante esta tarea.
+
+### Ejecución y evidencia TDD
+
+- **RED inicial:** `pytest tests/audit/test_s4_6_contract_evidence.py -v` falló por ausencia de `scripts.verify_openapi_contract`.
+- **RED de integración:** se reprodujeron y corrigieron, con pruebas previas, la importación desde `scripts/`, la ausencia de `DATABASE_URL`/`SECRET_KEY` y la normalización del servidor declarado `/api/v1`.
+- **GREEN final:** `pytest tests/audit/test_s4_6_contract_evidence.py -q` → **`5 passed, 1 warning`**; `ruff check scripts/verify_openapi_contract.py tests/audit/test_s4_6_contract_evidence.py` → **`All checks passed!`**; `git diff --check` → **`exit 0`**.
+- **Comparación real:** `python scripts/verify_openapi_contract.py --output docs/audits/evidence/2026-12-02-openapi-diff.json` generó evidencia de `4,582` bytes y retornó `1` intencionalmente: existen 19 rutas canónicas expuestas ausentes del YAML y diferencias de respuestas/esquemas. Estado registrado: **`PARTIAL`**, sin sobrescribir `openapi-spec.yaml`.
+
+### Documentación actualizada o creada
+
+- Actualizados `00-sdd-guide.md`, `07-api/README.md`, `04-requirements/traceability-matrix.md`, `docs/audits/MATRIZ_EVIDENCIA_GOBERNANZA.md`, `AGENTS.md`, `00-governance/git-conventions.md` y `PLAN_ACTIVO.md` con la evidencia vigente de S4-5 (Run `#46940115549`) y estados honestos.
+- Creado `docs/audits/INVENTARIO_DOCUMENTAL_S4-6.md`: clasifica fuentes canónicas, históricos y candidatos a revisión, sin borrar archivos.
+- S4-6 continúa abierta: faltan Locust local sintético, medición STT, demo autenticada y paquete final.
+
+> **Declaración de uso de IA:** La IA asistió en la comparación técnica, pruebas TDD, inventario y actualización documental. Las decisiones sobre limpieza, promoción de ramas, proveedor STT, carga y validación final corresponden al equipo humano.
+
+---
+
+## Sesión 2026-12-02 — S4-6B: carga Locust local sintética
+
+### Alcance seguro
+
+- Se creó un PostgreSQL 16 temporal en `127.0.0.1:55432` con una base llamada `gestion_neiva_s4_6`, y una API temporal en `127.0.0.1:8099`; no se leyó `.env`, no se usaron servicios remotos ni datos de tiendas reales.
+- El preflight rechaza hosts fuera de `localhost`/`127.0.0.1`, URLs de base remota o bases sin `test`, `s4_6` o `locust` en el nombre. Tras la corrida se detuvieron la API temporal y el contenedor `gestion_neiva_s4_6_postgres`.
+
+### TDD y resultado
+
+- **RED → GREEN de rutas:** las pruebas detectaron la ausencia de `/api/v1`, el catálogo con `empresa_id` y el agrupamiento de URLs dinámicas. Resultado GREEN: `6 passed, 1 warning` en `tests/audit/test_s4_6_locust_contract.py` y `test_s4_6_locust_preflight.py`; Ruff y `compileall` verdes.
+- El smoke obligatorio validó registro → producto → venta antes de cargar. Se corrigió un dato sintético inválido (`example.test` rechazado por `EmailStr`) a `example.com`, sin enviar correo ni usar identidades reales.
+- **Corrida válida:** 50 usuarios virtuales, 60 s, `1,292` solicitudes agregadas, `0` fallos y `294` checkouts POS. El p95 de checkout fue **`1,000 ms`**, por lo que **NFR-01 = FAIL** frente a la meta `<300 ms`.
+- Evidencia fuente conservada: `docs/audits/evidence/s4-6-locust-2026-12-02T201337Z_stats.csv`, `.html` y `_summary.md`. Dos intentos incompletos de diagnóstico se retiraron; no son evidencia de entrega.
+
+> **Declaración de uso de IA:** La IA asistió en TDD, automatización local, análisis de la medición y documentación. La decisión de optimizar, ajustar la meta o aceptar el riesgo corresponde al equipo humano.
+
+---
+
+## Sesión 2026-12-02 — Propuesta S4-6C: diagnóstico de NFR-01
+
+- El equipo humano eligió la estrategia de diagnóstico y benchmark de checkout puro antes de cualquier optimización.
+- La IA analizó la evidencia S4-6B y observó que el periodo medido coexistió con registro de 50 empresas y creación de 150 productos; esos pasos incluyen bcrypt, validaciones y escrituras, por lo que no permiten atribuir la latencia a una fase única.
+- Se creó el diseño `docs/superpowers/specs/2026-12-02-nfr01-checkout-profiling-design.md` y se añadieron microtareas pendientes al plan. No se modificó código de producción, no se alteró el umbral NFR-01 y no se usaron secretos ni datos reales.
+- El equipo humano aprobó el diseño y autorizó el inicio de la ejecución nativa el 2026-12-02. Se creó el plan ejecutable `docs/superpowers/plans/2026-12-02-nfr01-checkout-profiling.md`; la implementación seguirá TDD y registrará RED/GREEN y evidencia final en esta bitácora.
+- **Tarea 1 completada:** se añadió `checkout_phase_duration_seconds` con fases fijas `tenancy`, `sale_initialize`, `stock_lock` y `commit`; la observación de `commit` ocurre después de `db.commit()` exitoso. TDD: RED por import inexistente → GREEN `tests/unit/test_checkout_phase_metrics.py` (`1 passed`), Ruff y compileall verdes.
+- **Ruling ambiental:** la primera variante de prueba con `TestClient` bloqueó antes de entrar a la aplicación en la creación del loop Proactor de Windows (`tests/conftest.py:91`, capturado con faulthandler). Se sustituyó por prueba directa del `CollectorRegistry` y aserción de orden de fuente; el comportamiento HTTP continúa cubierto por pruebas S4-5/CI. La IA registró la decisión y su límite.
+- **Tarea 2 en curso:** ruta temporal, limpieza idempotente y escenario checkout-only ya están en GREEN (`5 passed`); falta conectar el aprovisionamiento de 50 fixtures sintéticas y producir la nueva corrida de evidencia.
+
+> **Declaración de uso de IA:** La IA asistió en análisis de evidencia y documentación de la propuesta. La aprobación del diseño, las decisiones de optimización y la validación final corresponden al equipo humano.
+
+---
+
+## Sesión 2026-12-02 / 2026-12-03 UTC — S4-6C: perfil checkout-only y resultado NFR-01
+
+### Alcance ejecutado y controles de seguridad
+
+- Se implementó el diseño humano aprobado de checkout-only en la rama
+  `Tomasberserk/s4-6-cierre-mvp`: `checkout_phase_duration_seconds` usa solo
+  las labels fijas `tenancy`, `sale_initialize`, `stock_lock` y `commit`, sin
+  UUID, tenant, token, producto ni otra PII. La fase `commit` se observa solo
+  después de `db.commit()` exitoso.
+- Antes de iniciar Locust se generaron 50 tenants, administradores y productos
+  sintéticos independientes. Las credenciales devueltas vivieron únicamente en
+  un JSON único del directorio temporal del sistema y el runner lo eliminó en
+  `finally`; no se escribió token alguno en el repositorio ni en los artefactos.
+- El escenario ejecutó exclusivamente ventas POS; registro, catálogo,
+  dashboard y reportes quedaron fuera del reloj de 60 s. Se usó PostgreSQL 16
+  y API locales temporales (`127.0.0.1`) y se apagaron al terminar. No se leyó
+  `.env`, no se consultó Render ni se usaron datos de tiendas reales.
+
+### TDD y verificaciones
+
+- **RED Task 1:** import de `record_checkout_phase_duration` inexistente.
+  **GREEN:** `tests/unit/test_checkout_phase_metrics.py` → `1 passed`;
+  verificación de labels finitas y orden `db.commit()` antes de métrica.
+- **RED Task 2:** import de `create_checkout_fixtures` inexistente y luego
+  fixtures faltantes/malformados. **GREEN:** contratos de preflight validan
+  provisión, limpieza temporal, ruta única y rechazo explícito de fixture
+  inválido.
+- **RED Task 3:** import de `checkout_phase_p95_bounds` y de
+  `evaluate_nfr01_status` inexistentes. **GREEN final:** pruebas dirigidas de
+  perfil y métricas → **`10 passed, 2 warnings`**; Ruff en producción/runner/
+  pruebas, `compileall` y `git diff --check` verdes. Los dos warnings son los
+  conocidos de Starlette/httpx y monkey-patch tardío de Locust durante la prueba
+  `runpy`; no son fallo funcional del benchmark.
+
+### Resultado reproducible
+
+- Locust checkout-only: **50 usuarios**, **60 s**, **1,264** solicitudes POS,
+  **0 fallos**, p95 HTTP **`3,600 ms`**. Por tanto **NFR-01 = FAIL** frente a
+  la meta estricta `<300 ms`.
+- Cotas superiores p95 de histogramas Prometheus: `tenancy=100 ms`,
+  `sale_initialize=100 ms`, `stock_lock=100 ms`, `commit=300 ms`. Esas fases
+  no explican por sí solas todo el p95 HTTP; se registró el hallazgo sin
+  inferir una causa ni aplicar optimizaciones especulativas.
+- Evidencia conservada: `docs/audits/evidence/
+  s4-6-locust-2026-12-03T002234Z_{stats.csv,html,summary.md}`. La corrida
+  anterior S4-6B se conserva como antecedente histórico; la matriz canónica
+  apunta a esta medición aislada más representativa.
+
+> **Declaración de uso de IA:** La IA asistió en instrumentación, pruebas TDD,
+> ejecución controlada local y documentación de evidencia. La meta de
+> rendimiento, una futura optimización o la aceptación del riesgo siguen siendo
+> decisiones y validación final del equipo humano.
+
+### Límite de verificación local antes de revisión
+
+- Se intentó `pytest tests -q --cov=app --cov-fail-under=80`; el proceso quedó
+  sin progreso local bajo Windows/Proactor durante más de tres minutos y se
+  detuvieron exclusivamente los dos procesos de pytest creados para ese
+  comando. No se alteró código ni se marcó la suite como aprobada.
+- Sustituto temporal verificable antes de CI: `13 passed` en contratos Locust,
+  preflight e instrumentación; Ruff aprobado, `lint-imports` con **8 contratos
+  kept**, `compileall` y `git diff --check` sin errores. La certificación
+  completa de regresión/cobertura queda pendiente de CI Linux y revisión
+  independiente, conforme al flujo `feature → dev → main`.
+
+### Diagnóstico de aislamiento y trazabilidad de CI en la PR
+
+- La PR `feature → dev` inició CI Linux; frontend, móvil y Lighthouse quedaron
+  verdes, pero el job backend quedó sin progreso en la suite completa. Se
+  identificó y eliminó un riesgo real de aislamiento: el módulo de escenario
+  importaba `locust` antes de validar `S4_6_LOCUST_FIXTURE`; Locust ejecuta
+  monkey-patches globales de gevent incluso cuando el fixture es inválido.
+- Se añadió primero una prueba RED que exige validar el fixture antes de esa
+  importación. La implementación difirió `from locust import ...` hasta después
+  de `load_checkout_fixtures()`. GREEN: `11 passed, 1 warning` (solo el warning
+  histórico Starlette/httpx), Ruff y `compileall` verdes. La segunda CI siguió
+  sin progreso, por lo que ese riesgo no se declara causa raíz del bloqueo.
+- La salida `-q` de ambas CI llegaba a **72/184** pruebas (39 %) y quedaba
+  detenida antes de emitir el siguiente punto. La colección local determinó que
+  la prueba número 73 es
+  `tests/test_owasp_security.py::test_auditoria_de_seguridad_logging`; no tiene
+  diferencias frente a `dev`. Para obtener evidencia Linux exacta se cambió
+  temporalmente la etapa de pruebas a `pytest -vv` manteniendo las compuertas de
+  cobertura.
+- [Run `#47681655329`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47681655329)
+  terminó `success`: la prueba de auditoría pasó en Linux y la suite completó
+  **184 passed, 62 warnings, 70.76 s**, cobertura global **84.05%** y
+  `app/pos_ventas/*` **93%**. También aprobaron Ruff, 8 contratos de
+  import-linter, migraciones Alembic, E2E, pruebas móviles/Lighthouse y el
+  empaquetado Docker; se conservaron los artefactos `backend-coverage-xml`
+  (`16001585965`) y `frontend-mobile-qa-evidence` (`16001152892`). Por tanto,
+  no se atribuye el bloqueo previo a la prueba de auditoría ni se afirma una
+  causa raíz que los logs cancelados no probaron. Tras recoger la evidencia,
+  se restauró `pytest -q`.
+- La certificación concisa final, [Run `#47682163687`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47682163687)
+  sobre `4b1ab51`, terminó `success`: backend, frontend y paquete Docker en
+  verde; los hooks de deploy fueron omitidos correctamente porque no se creó un
+  tag de versión. La rama feature queda lista para revisión independiente hacia
+  `dev`; S4-6 sigue abierta exclusivamente por el resultado `FAIL` de NFR-01.
+
+> **Declaración de uso de IA:** La IA asistió en el análisis causal, TDD y
+> documentación. La revisión independiente de la PR y la promoción de ramas
+> continúan bajo decisión humana y CI.
+
+---
+
+## Sesión 2026-12-06 — S4-6D: diseño de perfil de capacidad del checkout
+
+- Ante el resultado vigente de NFR-01 (`p95=3,600 ms`, `1,264` checkouts y
+  `0` fallos), el equipo confirmó que el requisito `<300 ms` permanece vigente.
+  No se afirmó que todas las transacciones cumplan: la evidencia disponible no
+  permite calcular cuántas estuvieron bajo 300 ms.
+- El equipo aprobó un diagnóstico nuevo y separado del benchmark canónico:
+  matriz local `1/2 workers × 1/10/25/50 usuarios`, snapshots delta de
+  Prometheus, autenticación de checkout sin PII y evidencia fechada. La
+  propuesta está en `docs/superpowers/specs/2026-12-06-s4-6d-checkout-capacity-profile-design.md`
+  y su plan TDD en `docs/superpowers/plans/2026-12-06-s4-6d-checkout-capacity-profile.md`.
+- Quedan expresamente fuera de esta fase: cambiar Render, eliminar locks,
+  debilitar tenancy/ACID, cambiar NFR-01 o introducir caching de inventario.
+  La corrección concreta se elegirá solo después de medir una causa sustentada.
+
+> **Declaración de uso de IA:** La IA asistió en lectura del código, análisis
+> de la evidencia y redacción del diseño/plan. La aprobación del diseño y toda
+> decisión de optimización posterior corresponden al equipo humano.
+
+### Ejecución Task 1 — telemetría delta segura
+
+- TDD RED: `tests/unit/test_checkout_capacity_metrics.py` falló al importar
+  `is_checkout_post_route`, interfaz aún inexistente.
+- TDD GREEN: `4 passed` al combinar la nueva prueba con
+  `test_checkout_phase_metrics.py`; se añadió medición de autenticación solo
+  para `POST /api/v1/ventas/{empresa_id}`, sin labels dinámicas ni PII, y un
+  parser de snapshots/deltas que rechaza contadores regresivos.
+- Ruff y `compileall` aprobaron. La suite completa local se detuvo tras 60 s
+  sin progreso después de dos skips por la limitación Windows/Proactor ya
+  conocida; no se la declara verde y se conserva CI Linux como evidencia de
+  regresión integral.
+
+### Ejecución Task 2 — runner y limitación multiproceso
+
+- TDD RED por `run_migrations`/orquestador inexistentes; GREEN: `13 passed`
+  en las pruebas unitarias/auditoría de telemetría y runner, con Ruff,
+  `compileall` y `git diff --check` en verde.
+- El runner valida de forma previa una base PostgreSQL local de prueba, crea
+  únicamente procesos Uvicorn propios y los termina en `finally`; cada JSON de
+  fixtures con JWT sintéticos se elimina aun si un nivel falla. La evidencia
+  persistente solo guarda tiempos agregados.
+- Decisión técnica registrada antes de ejecutar carga: con `--workers 2` cada
+  proceso mantiene su propio registro Prometheus en memoria. Una sola llamada a
+  `/metrics` no agrega esas fases de modo fiable. Por ello se comparará el p95
+  HTTP real de Locust en ambos workers, pero `auth` y fases se declararán
+  `N/D` para dos workers; no se introducirá infraestructura de métricas
+  multiproceso únicamente para este diagnóstico.
+- Preflight de la matriz real: el acceso local a Docker falló porque el pipe de
+  Docker Engine no estaba disponible; `127.0.0.1:5432` tampoco aceptó conexión,
+  no se encontró `psql` nativo y la consulta de servicios no tuvo privilegios.
+  No se leyó `.env`, no se creó una base alternativa y no se dirigió carga a
+  ningún host remoto. La evidencia real queda pendiente de PostgreSQL local.
+- Actualización del preflight: Docker Engine llegó a estado saludable y el
+  contenedor `gestion_neiva_postgres` publicó `5432`. Se aprovisionaron
+  exclusivamente `gestion_s4_6_test` y un rol de prueba separado; la conexión
+  por TCP funciona dentro de Docker. Sin embargo, el proceso de esta sesión no
+  puede abrir ese socket local (el cliente recibe un bloqueo de Windows antes
+  de ejecutar el perfil). No se generó una matriz parcial ni se cambió el
+  diseño hacia una red Docker interna sin aprobación. La evidencia queda
+  pendiente de la misma orden ejecutada desde una terminal local autorizada.
+- Hallazgo posterior: el PostgreSQL nativo de Windows intercepta `127.0.0.1:5432`
+  y no contiene el rol aislado; el contenedor sí lo contiene. Además, Docker
+  Desktop no obtuvo permiso de Windows para publicar un PostgreSQL efímero en
+  un puerto alto libre. No se intervino el proceso nativo ni se generó evidencia
+  parcial. Una ejecución dentro de red Docker sería una topología distinta y
+  requerirá aprobación explícita antes de modificar el diseño.
+- Con aprobación verbal para explorar la alternativa, se redactó la propuesta
+  `docs/superpowers/specs/2026-12-06-s4-6d-docker-internal-profile-design.md`.
+  Aún no se implementa: la aceptación del documento de diseño precede al plan
+  atómico y a cualquier cambio de Compose/runner.
+- El equipo aprobó el diseño Docker-interno. Se creó el plan atómico
+  `docs/superpowers/plans/2026-12-06-s4-6d-docker-internal-profile.md`; la
+  implementación permanece pendiente de revisión de ese plan y aplicará TDD,
+  limpieza obligatoria y bitácora antes de producir evidencia.
+
+### Ejecución S4-6D/E Task 1 — excepción Docker cerrada
+
+- TDD RED: `2 failed` por `allow_docker_internal` inexistente y porque el CLI
+  no reenviaba el permiso explícito.
+- TDD GREEN: `10 passed`; se añadió un allowlist fijo para `s4_6_postgres`
+  exclusivamente con `--docker-internal`. El modo ordinario sigue rechazando
+  todos los hosts Docker/remotos, y las bases sin `test`/`s4_6`/`locust`.
+- Ruff, `compileall` y `git diff --check` aprobaron. No se modificó código de
+  negocio, despliegue normal ni configuración de Render.
+
+> **Declaración de uso de IA:** La IA asistió en el diseño de pruebas,
+> implementación mínima y documentación. La aprobación del enfoque Docker y
+> cualquier decisión posterior de optimización corresponden al equipo humano.
+
+### Ejecución S4-6D/E Task 2 — Compose efímero privado
+
+- TDD RED: falló porque `docker-compose.s4-6d.yml` aún no existía.
+- TDD GREEN: `11 passed`; el Compose aislado declara únicamente
+  `s4_6_postgres` (PostgreSQL 16 con `tmpfs`) y `capacity-profile`, no declara
+  `ports` ni volumen de datos y solo monta `docs/audits/evidence/` como salida.
+- `docker compose config`, Ruff, import-linter (`8 kept`) y `git diff --check`
+  aprobaron. La futura ejecución fija `-p gestion_s4_6d`, aislando también la
+  red del diagnóstico respecto al Compose ordinario.
+
+> **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
+> del runner y documentación de sus límites. La decisión de interpretar los
+> resultados y autorizar cualquier optimización sigue correspondiendo al equipo humano.
+
+### Ejecución S4-6D/E Tasks 3 y 4 — matriz real y handoff
+
+- La primera ejecución controlada reveló que la API no iniciaba dentro del
+  perfil: `SECRET_KEY` faltaba porque el Compose no debe heredar `.env`. Se
+  reprodujo el error, se añadió una prueba RED y se configuró una clave
+  explícitamente no productiva solo para `capacity-profile`; GREEN: `12 passed`
+  y Ruff en verde. No se modificó el despliegue normal, Render ni secretos.
+- La matriz real ejecutó los ocho niveles `1/2 workers × 1/10/25/50 usuarios`
+  con duración configurada de `30 s` cada uno contra PostgreSQL 16 efímero en `tmpfs`. Hubo `0`
+  fallos en todos los niveles. A 50 usuarios, 1 worker produjo `1,551`
+  solicitudes con p95 `1,400 ms`; 2 workers produjo `446` con p95 `2,100 ms`.
+  Por tanto NFR-01 permanece `FAIL` frente al requisito estricto `<300 ms`.
+- El `down --volumes --remove-orphans` dejó cero contenedores
+  `gestion_s4_6d`. La evidencia persistida se limitó a la matriz, CSV y reportes
+  de Locust; el escaneo de Markdown/CSV no detectó JWT, tokens ni credenciales.
+  Los HTML incluyen dependencias estáticas de Locust que contienen la palabra
+  genérica `token`, no material de autenticación del perfil.
+- La trazabilidad canónica registra el resultado. No se infirió causalidad de
+  las cotas de fase ni se aplicó una optimización: añadir workers no mejoró el
+  escenario de 50 usuarios. La única candidata posterior es instrumentar cola,
+  conexiones y consultas bajo 1 worker/50 usuarios y requiere aprobación humana
+  antes de cambiar código o arquitectura.
+- Revisión de evidencia: la matriz usa snapshots CSV periódicos; el HTML de
+  cierre puede incluir más solicitudes (1 worker/50 usuarios: 1.551 en CSV,
+  1.554 en HTML, mismo p95 de 1.400 ms). Auth quedó `N/D` también con 1 worker;
+  no se conservaron los snapshots Prometheus para recalcular las fases.
+  El último nivel tiene pausas de 11 s en su historial y el HTML delimita la
+  actividad en 14 s, aunque se solicitaron 30 s. No se infiere capacidad
+  certificada, una mejora frente a otro entorno ni causa del cuello de botella.
+  La corrida canónica de 60 s se mantiene en la trazabilidad junto al diagnóstico.
+- Verificación integral: la suite Windows se interrumpió tras quedar sin progreso
+  después de dos skips. En Linux, el primer intento terminó `190 passed / 10 failed`
+  porque se omitieron las migraciones previas y archivos de auditoría excluidos
+  de la imagen. Se corrigió exclusivamente la preparación de esa ejecución:
+  migraciones `001–015`, archivos canónicos montados en solo lectura y base
+  efímera. La repetición completa terminó **200 passed, 0 failed, 0 skipped**
+  en `112,19 s`, cobertura global **84,22 %** y paquete `pos_ventas` **95 %**
+  (124/130 statements; su servicio interno reporta 93 %).
+- Se conservaron `s4-6d-regression-2026-12-07-junit.xml` y
+  `s4-6d-regression-2026-12-07-coverage.xml` junto a la evidencia. Hubo 62
+  warnings de dependencias deprecadas y un aviso de coverage sobre el archivo
+  temporal de violación arquitectónica que su prueba crea y elimina. No hubo
+  fallos ni skips en la repetición final. El entorno usó Python `3.12.16`;
+  el perfil mantiene `python:3.12-slim`, por lo que no fija versión patch.
+- Revisión propia de diff, matriz y fuentes completada; revisión independiente
+  y CI remoto pendientes. El trabajo permanece en la feature; no se promovió
+  a `dev` ni a `main`.
+- Higiene de artefactos: se retiraron únicamente cuatro espacios de una línea
+  vacía en cada HTML generado por Locust para pasar `git diff --cached --check`.
+  Los datos embebidos, CSV y resultados medidos se conservaron intactos.
+
+> **Declaración de uso de IA:** La IA asistió en diagnóstico reproducible,
+> pruebas RED/GREEN, ejecución controlada y redacción de evidencia. La decisión
+> de aceptar el riesgo o autorizar una optimización posterior corresponde al
+> equipo humano.
+
+## Sesión 2026-12-07 — S4-6D/F: completar observación del checkout
+
+- **Autorización:** el usuario aprobó reparar `auth=N/D` y observar dónde se
+  acumula el tiempo antes de escoger una optimización. Trabajo en la feature
+  `Tomasberserk/s4-6-cierre-mvp`, sin promoción directa a `dev` o `main`.
+- **Intervención IA:** análisis de causa, pruebas HTTP, corrección de selección
+  de ruta, instrumentación monotónica, ejecución controlada y actualización de
+  los documentos existentes. La revisión inicial del diff fue propia; al cierre
+  se solicitó una segunda revisión IA separada, registrada abajo.
+- **RED autenticación:** dos pruebas HTTP fallaron (venta canónica y JWT
+  inválido); dos casos de alias pasaron. La plantilla efectiva era
+  `/ventas/{empresa_id}`, mientras el selector solo aceptaba la plantilla
+  prefijada con `/api/v1`. Después de corregirlo: `8 passed` entre integración
+  y unitarias. No se cambió autorización, estado HTTP ni lógica de venta.
+- **RED evidencia:** `2 failed, 11 passed` por ausencia de snapshots persistidos
+  y del serializador filtrado. Se agregó `checkout_pre_auth_duration_seconds`
+  desde middleware hasta autenticación, y `.prom` reconstruidos con histogramas
+  permitidos. Pruebas del perfil y unitarias: `17 passed` tras la corrección.
+- **Límites:** pre-auth incluye preparación y posibles esperas; auth incluye
+  JWT y consultas de autorización. No aíslan pool, SQL, cola de hilos o CPU.
+  Las cotas p95 no se suman/restan. Con dos workers se mantiene `N/D` interno
+  porque los registros Prometheus son independientes.
+- **Gobernanza documental:** ampliados observabilidad, diseño y plan existentes.
+  Se corrigió además la descripción del runner canónico: exige 50 usuarios y
+  usa 60 s por defecto, pero permite configurar otra duración por CLI.
+  Se conserva toda evidencia anterior, incluido NFR-01 `FAIL`.
+- **Entorno observado antes de carga:** Docker Linux reportó 2 CPU y
+  1.997.266.944 bytes de memoria total (aprox. 1,86 GiB), compartidos con otros
+  seis contenedores activos además del entorno diagnóstico. No se detuvieron
+  servicios ajenos ni se leyó `.env`.
+- **Regresión integral GREEN:** imagen construida con Python `3.12.16`,
+  PostgreSQL efímero y migraciones `001–015`, archivos de auditoría montados
+  solo para lectura. `pytest tests -q -ra --tb=short --cov=app --cov-fail-under=80`
+  terminó **205 passed, 0 failed, 0 skipped, 62 warnings** en `257,50 s`;
+  cobertura global **84,38 %** (`3.473/4.116` statements), POS **95 %**
+  (`124/130`). Las cuatro pruebas HTTP nuevas pasaron dentro de esta suite.
+  Artefactos: `docs/audits/evidence/s4-6f-regression-2026-12-07-junit.xml` y
+  `s4-6f-regression-2026-12-07-coverage.xml`. Las pruebas HTTP ordinarias usan
+  SQLite en memoria; las pruebas específicas de migración/concurrencia usaron
+  PostgreSQL. No se afirma que todas las pruebas usen el mismo motor.
+- **Controles:** Ruff verde, `lint-imports` con `8 kept, 0 broken`, compilación
+  e higiene del diff aprobadas. Continúan los warnings conocidos de dependencias
+  y el aviso de coverage del archivo temporal que la prueba arquitectónica
+  elimina deliberadamente. El entorno efímero se retiró al finalizar.
+- **Carga medida:** ocho niveles `1/2 workers × 1/10/25/50 usuarios`, 30 s
+  configurados por nivel y rampa incluida, del 2026-12-07 19:55 a 20:01 UTC.
+  PostgreSQL `16.15`, Python `3.12.16`, Locust `2.24.1`; Compose terminó exit 0.
+  A 50 usuarios: CSV `1.123` respuestas/p95 `2.000 ms` con 1 worker y
+  `802`/`3.300 ms` con 2 workers. HTML final: `1.151` y `829` respectivamente,
+  mismos p95; 0 fallos HTTP reportados en los ocho niveles. Los contadores
+  de respuestas completadas no certifican entrega de respuesta a todo intento.
+- **Verificación de la nueva señal:** primer nivel, `123` muestras auth y
+  pre-auth coincidentes con HTML. A 50 usuarios, deltas `pre-auth=1.188`,
+  `auth=1.183`, cada fase de venta `1.182`; cotas p95 `500/2.500 ms` para
+  pre-auth/auth, `50 ms` tenancy, `100 ms` inicialización/bloqueo y `250 ms`
+  commit. Se recalcularon y cotejaron las **24 cotas** desde los 8 `.prom`.
+  Las distintas poblaciones y la ausencia de drenaje al finalizar se explican
+  expresamente; no se infiere duración de SQL, espera de pool ni porcentaje de
+  contribución al p95 HTTP. Se orienta el siguiente diagnóstico a autenticación.
+- **Evidencia:** `docs/audits/evidence/s4-6d-checkout-capacity-2026-12-07T195547Z.md`
+  y sus CSV/HTML/snapshots. Escaneo sin JWT/bearer ni credenciales del perfil;
+  solo se retiraron espacios de una línea vacía en los HTML, preservando datos.
+  `docker ps` y `docker network ls` filtrados por proyecto devolvieron cero
+  recursos restantes. Se mantiene la evidencia previa sin reescribirla.
+- **Estado final:** reparación de observabilidad verificada localmente;
+  S4-6D/S4-6 y NFR-01 permanecen abiertos. Candidato posterior único: separar
+  adquisición de conexión y SQL dentro de auth con ventana estabilizada y
+  recursos controlados. No se cambió pool, locks, índices, consultas, workers
+  de producción ni meta `<300 ms`. Trabajo preparado para commit local de
+  feature; aceptación humana y CI pendientes, sin push ni promoción.
+- **Segunda revisión IA:** un agente revisor separado y sin el historial de la
+  sesión examinó el diff en modo lectura, pruebas y evidencia. Recalculó las
+  24 cotas/conteos y comprobó XML de regresión, sin repetir suite ni carga.
+  Dictamen: listo para commit local/revisión, **0 críticos y 0 importantes**.
+  Señaló un menor: llevar la advertencia de ausencia de drenaje/poblaciones
+  distintas también al generador automático. Se incorporó esa línea de texto
+  y `pytest tests/audit/test_s4_6_capacity_profile.py -q --tb=short` terminó
+  **13 passed, 1 warning**. No constituye aprobación humana de promoción.
+
+> **Declaración de uso de IA:** La IA asistió en diagnóstico, implementación,
+> pruebas y documentación. La aceptación final y cualquier optimización
+> posterior corresponden al equipo humano.
+
+## Sesión 2026-12-07 — S4-6D/G: conexión, SQL, drenaje y push autorizado
+
+- El usuario pidió ejecutar la siguiente medición y luego hacer push. Alcance:
+  feature `Tomasberserk/s4-6-cierre-mvp`; sin merge directo a `dev/main`.
+- IA implementadora: diagnóstico opt-in en `app/platform/auth_diagnostics.py`,
+  eventos SQLAlchemy con ContextVar, etiquetas fijas y sin consultas/params/PII;
+  adquisición de conexión antes del lookup existente en la misma sesión,
+  medición ORM de usuario/empresa y acumulación de ejecución DBAPI. No se
+  modificaron consultas, pool, locks, índices ni contratos de autorización.
+- RED DB: `3 failed` por módulo ausente; GREEN unitarias SQL y métricas:
+  `7 passed`. RED de resumen/drenaje: `2 failed`; GREEN conjunto inicial:
+  `18 passed`. Pruebas SQL reales incluyen error y limpieza entre contextos;
+  las pruebas HTTP conservan venta, JWT inválido y exclusión GET/alias.
+- Regresión Linux/PostgreSQL inicial: **210 passed, 0 failed, 0 skipped**, 62
+  warnings conocidos, `281,61 s`, cobertura global **84,61 %** (`3.541/4.185`
+  statements), POS **95 %** (`124/130`). Artefactos
+  `docs/audits/evidence/s4-6g-regression-2026-12-07-{junit,coverage}.xml`.
+  Las pruebas ordinarias HTTP usan SQLite; concurrencia/migraciones usan
+  PostgreSQL efímero con migraciones `001–015`. Esta corrida precede al ajuste
+  final del runner descrito abajo; CI deberá verificar la revisión publicada.
+- Segundo agente IA, sin historial de la sesión, revisó en lectura y señaló
+  tres importantes: ventana corta no rechazada, drenaje incluyendo HTML y
+  flag de diagnóstico ausente en la CLI local. Se reprodujeron los tres en RED
+  (`3 failed`) y se corrigieron en una pasada. GREEN final **20 passed** y Ruff
+  limpio. Se registra duración solicitada/activa/drenaje; se exige parada normal
+  y duración activa >= solicitada menos min(2 s, 10%). `test_stop` detiene el
+  reloj antes de generar HTML. El hijo Uvicorn del runner activa el diagnóstico.
+- Dictamen del revisor: 0 críticos y tres importantes resueltos; apto para
+  medir y publicar feature, sujeto a evidencia y CI. Observación menor aceptada
+  y documentada: los listeners conservan coste de despacho cuando el opt-in
+  está apagado, sin capturar tiempos ni SQL. No se exige overhead cero.
+- El resumen final JSON es filtrado y exige iniciadas=terminadas=respuestas,
+  todas exitosas; con un worker se cotejan también las muestras de los diez
+  histogramas. Locust dispone de 45 s para terminar tareas pendientes. Se
+  conserva CSV periódico/HTML como fuentes crudas diferenciadas.
+- Recursos observados: Docker Linux, 2 CPU y 1.997.266.944 bytes de memoria,
+  compartidos con seis contenedores ajenos que no se detuvieron.
+- Dos intentos de carga fueron rechazados, sin certificar resultados parciales:
+  `2026-12-07T204837Z` tuvo 1.008 iniciadas y 1.007 terminadas a 10 usuarios;
+  `2026-12-07T205355Z` terminó 88/88 sin fallos, pero su ventana fue de
+  25,55 s frente a 30 s solicitados. Se conservan sus artefactos como evidencia
+  rechazada. El temporizador CLI de Locust no basta para garantizar la ventana
+  medida en este host. Corrección acotada del runner: plazo monotónico propio
+  desde `test_start`, cierre de admisión y espera de pendientes antes de detener
+  usuarios, compartiendo el presupuesto de drenaje de 45 s. No se relajan los
+  criterios de población ni duración, ni se cambia el checkout de producción.
+- RED adicional de reloj/drenaje: `4 failed`; GREEN dirigido: `24 passed`.
+  La revisión independiente detectó dos bordes: duración inválida podía dejar
+  carga sin temporizador y una parada reentrante reiniciaba el presupuesto.
+  RED: `7 failed, 4 passed`; correcciones: validación previa a toda mutación,
+  normalización de duración, watchdog externo y drenaje idempotente. GREEN:
+  **31 passed**, 1 warning conocido. El revisor confirmó cero bloqueantes.
+  La matriz ya iniciada cubre la ruta normal de 30 s anterior a estos guards
+  finales; los guards de entrada/parada anormal se verifican con pruebas y CI.
+- El intento `2026-12-07T210210Z` completó con poblaciones coincidentes los
+  niveles de 1/10/25 usuarios (123/227/476 respuestas; p95 HTTP 94/2.800/5.100 ms),
+  pero se abortó antes de medir 50 usuarios: timeout de 15 s en el registro de
+  una tienda sintética durante preparación de fixtures. No se aumentó ese
+  límite ni se certificó la matriz completa. Los contenedores/red propios se
+  retiraron en `finally`. Se inicia una repetición acotada con la revisión final.
+- Último intento `2026-12-07T211212Z`: 1 usuario, 89 respuestas, cero fallos,
+  p95 610 ms y 31,913 s activos. A 10 usuarios hubo 10 respuestas, cero fallos,
+  pero p95 68.000 ms, 56,709 s activos y 11,453 s de drenaje. Esa ventana no
+  es comparable con 30 s. Se detuvo únicamente el contenedor propio (exit 137
+  por detención explícita; no se interpreta como OOM); el siguiente nivel de
+  25 usuarios quedó sin JSON final. Se retiraron contenedores y red en finally.
+- Se añadió rechazo simétrico de ventanas fuera de solicitada ±min(2 s, 10%).
+  RED: 1 failed porque aceptaba `active_seconds=60`; corrección sin cambiar
+  cargas ni contratos de negocio. La revisión independiente confirmó las
+  tres filas válidas de `210210Z`, sus treinta conteos delta, y exclusión de
+  la fila de diez usuarios de `211212Z`; cero bloqueantes para push técnico.
+  Se corrigió además la codificación UTF-8 del Markdown parcial y se revalidó
+  con el margen final. No hubo medición nueva válida a 50 usuarios/2 workers.
+- La ejecución dirigida ampliada en Windows alcanzó 31 casos y quedó detenida
+  al entrar en pruebas HTTP/TestClient; se interrumpió ese proceso propio.
+  No se presenta como suite exitosa. La regresión completa Linux inicial de
+  210 casos sigue siendo evidencia previa; la revisión exacta queda para CI.
+- Resultado de medición: **PARCIAL**, NFR-01 conserva su **FAIL histórico**.
+  Se actualizan los documentos canónicos y se preparan código/evidencia para
+  el push autorizado a la feature. No se optimizaron pool, consultas, índices
+  ni locks; siguiente paso de rendimiento: recursos estables, matriz completa
+  y luego benchmark canónico. La promoción a dev/main requiere revisión y CI.
+- Verificación final de la revisión que se publica: **31 passed, 1 warning,
+  4,80 s** (sin la ampliación HTTP bloqueada), Ruff y compileall en exit 0,
+  ocho contratos KEPT, `git diff --check` limpio. Escaneo de los cuatro prefijos
+  de carga y XML de regresión: sin JWT, bearer ni claves del perfil. Solo se
+  retiraron espacios de líneas vacías de los HTML; datos crudos preservados.
+  `docker ps` y `docker network ls` filtrados por proyecto: cero recursos.
+  Se publica la feature autorizada y se verifica CI antes de cualquier promoción.
+- **Publicación verificada:** commit `d9a17f5e41e478fd8bcee2588da4a59407ee7ac3`
+  (`feat(metrics): measure checkout auth and preserve partial load evidence`),
+  88 archivos en alcance. Push `85ab033..d9a17f5` a
+  `origin/Tomasberserk/s4-6-cierre-mvp`; `git ls-remote` confirmó igualdad con
+  HEAD. Se preservó `.superpowers/` sin stagear. `dev/main` no se modificaron.
+- **CI de la revisión publicada:** [Run #47922220750](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/47922220750)
+  en la PR #2 hacia dev: backend `223 passed, 62 warnings in 62.31s`, cero
+  fallos/skips; cobertura global **84,61%** (4.185 statements, 644 sin cubrir),
+  POS **95%** (130 statements, 6 sin cubrir). Pasaron migraciones, ocho
+  contratos, E2E SQLite, frontend y empaquetado Docker. Deploy omitido por PR.
+  Artefactos: cobertura `16106525410` y móvil `16106505403`, ambos disponibles.
+  Este registro posterior modifica únicamente documentación; no convierte la
+  evidencia parcial de rendimiento en cumplimiento de NFR-01.
+
+> **Declaración IA:** La IA asistió en implementación, pruebas, revisión y
+> documentación. La aceptación final y decisiones de optimización pertenecen
+> al equipo humano; medir no equivale a cerrar NFR-01.
