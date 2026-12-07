@@ -10,6 +10,7 @@ from app import models
 from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.database import get_db
 from app.models import RolUsuario
+from app.platform.auth_diagnostics import auth_db_stage, observe_auth_database
 from app.platform.metrics import (
     HTTP_REQUEST_STARTED_AT,
     record_checkout_auth_duration,
@@ -75,21 +76,24 @@ def get_current_user(
         except (jwt.InvalidTokenError, ValueError, TypeError) as exc:
             raise _no_autenticado from exc
 
-        usuario = db.query(models.Usuario).filter(
-            models.Usuario.id == user_id_uuid,
-        ).first()
+        with observe_auth_database(db, enabled=record_checkout_auth):
+            with auth_db_stage("user_lookup"):
+                usuario = db.query(models.Usuario).filter(
+                    models.Usuario.id == user_id_uuid,
+                ).first()
 
-        if not usuario:
-            raise _no_autenticado
+            if not usuario:
+                raise _no_autenticado
 
-        if not usuario.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Usuario desactivado. Contacta al administrador.",
-            )
+            if not usuario.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Usuario desactivado. Contacta al administrador.",
+                )
 
-        AuthTenancyFacade.ensure_active_company(empresa_id=usuario.empresa_id, db=db)
-        return usuario
+            with auth_db_stage("company_check"):
+                AuthTenancyFacade.ensure_active_company(empresa_id=usuario.empresa_id, db=db)
+            return usuario
     finally:
         if started is not None:
             record_checkout_auth_duration(time.perf_counter() - started)

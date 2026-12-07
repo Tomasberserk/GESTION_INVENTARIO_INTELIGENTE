@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from itertools import cycle
 from pathlib import Path
 
@@ -33,7 +34,93 @@ _fixture_cycle = cycle(_fixtures)
 
 # The fixture guard deliberately runs before Locust imports, whose gevent setup
 # globally monkey-patches the process.  This keeps invalid-input tests isolated.
-from locust import HttpUser, between, task  # noqa: E402
+import gevent  # noqa: E402
+from locust import HttpUser, between, events, task  # noqa: E402
+from locust.util.timespan import parse_timespan  # noqa: E402
+
+_attempts = {"started": 0, "finished": 0}
+_drain_started = None
+_active_started = None
+_active_seconds = 0.0
+_drain_seconds = 0.0
+_draining = False
+
+
+def stop_after_load_window(environment, seconds):
+    """Use elapsed monotonic time even when the scheduler wakes a timer early."""
+    while True:
+        if _draining:
+            return
+        remaining = seconds - (time.perf_counter() - _active_started)
+        if remaining <= 0:
+            break
+        gevent.sleep(min(remaining, 0.25))
+    environment.runner.quit()
+
+
+@events.test_start.add_listener
+def mark_load_start(environment, **kwargs):
+    global _active_started, _drain_started, _active_seconds, _drain_seconds, _draining
+    _attempts.update(started=0, finished=0)
+    _active_started = time.perf_counter()
+    _drain_started = None
+    _active_seconds = _drain_seconds = 0.0
+    _draining = False
+    if run_time := os.getenv("S4_6_PROFILE_RUN_TIME"):
+        gevent.spawn(stop_after_load_window, environment, parse_timespan(run_time))
+
+
+@events.test_stopping.add_listener
+def mark_drain_start(environment, **kwargs):
+    global _drain_started, _active_seconds, _draining
+    if _draining:
+        return
+    _drain_started = time.perf_counter()
+    _active_seconds = _drain_started - _active_started if _active_started is not None else 0.0
+    _draining = True
+    if environment is not None and os.getenv("S4_6_FINAL_STATS"):
+        # Close admission BEFORE Locust starts stopping user greenlets. Share
+        # one budget with its stop_users fallback; never count killed requests.
+        deadline = _drain_started + environment.stop_timeout
+        while _attempts["started"] != _attempts["finished"]:
+            remaining = deadline - time.perf_counter()
+            if remaining <= 0:
+                break
+            gevent.sleep(min(remaining, 0.01))
+        environment.stop_timeout = max(0.0, deadline - time.perf_counter())
+
+
+@events.test_stop.add_listener
+def mark_drain_end(environment, **kwargs):
+    global _drain_seconds
+    _drain_seconds = time.perf_counter() - _drain_started if _drain_started is not None else 0.0
+
+
+@events.quitting.add_listener
+def save_final_checkout_stats(environment, **kwargs):
+    """Persist only fixed, aggregate values after the bounded graceful stop."""
+    destination = os.getenv("S4_6_FINAL_STATS")
+    if not destination:
+        return
+    normal_stop = environment.runner.state == "stopped"
+    # Premature quitting is rejected; Locust owns its final runner shutdown.
+    # Calling stop here would re-enter the drain while another greenlet stops.
+    entry = environment.runner.stats.get(f"{API_PREFIX}/ventas/:empresa_id", "POST")
+    summary = {
+        **_attempts,
+        "requests": entry.num_requests,
+        "failures": entry.num_failures,
+        "rps": entry.total_rps,
+        "p50_ms": entry.get_response_time_percentile(0.5),
+        "p95_ms": entry.get_response_time_percentile(0.95),
+        "requested_seconds": parse_timespan(os.getenv("S4_6_PROFILE_RUN_TIME") or str(environment.parsed_options.run_time)),
+        "active_seconds": _active_seconds,
+        "drain_seconds": _drain_seconds,
+        "normal_stop": normal_stop,
+    }
+    Path(destination).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if not normal_stop or not (_attempts["started"] == _attempts["finished"] == entry.num_requests > 0) or entry.num_failures:
+        environment.process_exit_code = 1
 
 
 class CheckoutOnlyUser(HttpUser):
@@ -49,8 +136,12 @@ class CheckoutOnlyUser(HttpUser):
 
     @task
     def registrar_venta(self) -> None:
+        if _draining:
+            return
+        _attempts["started"] += 1
         self.client.post(
             f"{API_PREFIX}/ventas/{self.empresa_id}",
             json={"detalles": [{"producto_id": self.producto_id, "cantidad": 1}]},
             name=f"{API_PREFIX}/ventas/:empresa_id",
         )
+        _attempts["finished"] += 1

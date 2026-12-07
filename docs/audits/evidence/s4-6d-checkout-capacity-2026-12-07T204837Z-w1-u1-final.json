@@ -1,0 +1,13 @@
+{
+  "started": 101,
+  "finished": 101,
+  "requests": 101,
+  "failures": 0,
+  "rps": 3.5359655420052802,
+  "p50_ms": 32,
+  "p95_ms": 91,
+  "requested_seconds": 30,
+  "active_seconds": 28.235411042000123,
+  "drain_seconds": 0.0031381569988297997,
+  "normal_stop": true
+}

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -19,7 +21,12 @@ from pathlib import Path
 from typing import Protocol
 from urllib.request import urlopen
 
-from app.platform.metrics import checkout_metric_delta, checkout_metric_snapshot
+from app.platform.metrics import (
+    CHECKOUT_AUTH_DB_STAGES,
+    CheckoutMetricSnapshot,
+    checkout_metric_delta,
+    checkout_metric_snapshot,
+)
 from scripts.run_s4_6_locust import (
     CHECKOUT_PHASES,
     PROJECT_ROOT,
@@ -35,6 +42,20 @@ from scripts.run_s4_6_locust import (
 
 PROFILE_USERS = (1, 10, 25, 50)
 PROFILE_WORKERS = (1, 2)
+
+
+def profile_duration_seconds(value: str) -> int:
+    """Validate before any mutation, without importing Locust/gevent in this process."""
+    if value.isascii() and value.isdigit():
+        seconds = int(value)
+    else:
+        match = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", value, re.ASCII)
+        if not match or not value:
+            raise ValueError("La duración debe ser positiva, por ejemplo 30s o 1m.")
+        seconds = sum(int(part or 0) * unit for part, unit in zip(match.groups(), (3600, 60, 1), strict=True))
+    if seconds <= 0:
+        raise ValueError("La duración debe ser positiva.")
+    return seconds
 
 
 class OwnedProcess(Protocol):
@@ -84,6 +105,7 @@ def launch_local_uvicorn(
         "DATABASE_URL": database_url,
         "ENVIRONMENT": "test",
         "METRICS_ENABLED": "true",
+        "CHECKOUT_AUTH_DIAGNOSTICS": "true",
     }
     return subprocess.Popen(
         [
@@ -155,13 +177,15 @@ def build_profile_row(
     stats_path: Path,
     metrics_before: str | None,
     metrics_after: str | None,
+    final_stats: dict | None = None,
 ) -> dict[str, int | float | str | None]:
     """Build one credential-free capacity row from Locust and per-run metric deltas."""
     if workers not in PROFILE_WORKERS or users not in PROFILE_USERS:
         raise ValueError("La fila debe pertenecer a la matriz S4-6D aprobada.")
-    checkout = locate_stats_row(stats_path, "POST", "/api/v1/ventas/:empresa_id")
+    checkout = final_stats if final_stats is not None else locate_stats_row(stats_path, "POST", "/api/v1/ventas/:empresa_id")
     auth_p95_bound_ms: float | None = None
     pre_auth_p95_bound_ms: float | None = None
+    auth_db_bounds = {f"{stage}_p95_bound_ms": None for stage in CHECKOUT_AUTH_DB_STAGES}
     phase_bounds: dict[str, float | None] = {
         f"{phase}_p95_bound_ms": None for phase in sorted(CHECKOUT_PHASES)
     }
@@ -171,6 +195,12 @@ def build_profile_row(
         )
         auth_p95_bound_ms = p95_bucket_bound_ms(metric_delta.auth_buckets)
         pre_auth_p95_bound_ms = p95_bucket_bound_ms(metric_delta.pre_auth_buckets)
+        auth_db_bounds = {
+            f"{stage}_p95_bound_ms": p95_bucket_bound_ms(metric_delta.auth_db_buckets.get(stage, {}))
+            for stage in CHECKOUT_AUTH_DB_STAGES
+        }
+        if final_stats is not None:
+            validate_completed_observations(metric_delta, int(checkout["Request Count"]))
         phase_bounds = {
             f"{phase}_p95_bound_ms": p95_bucket_bound_ms(
                 metric_delta.phase_buckets.get(phase, {})
@@ -193,6 +223,10 @@ def build_profile_row(
         "pre_auth_p95_bound_ms": pre_auth_p95_bound_ms,
         "auth_p95_bound_ms": auth_p95_bound_ms,
         **phase_bounds,
+        **auth_db_bounds,
+        "drain_seconds": checkout.get("drain_seconds"),
+        "requested_seconds": checkout.get("requested_seconds"),
+        "active_seconds": checkout.get("active_seconds"),
         "nfr01_status": status,
     }
 
@@ -211,6 +245,13 @@ EVIDENCE_COLUMNS = (
     "sale_initialize_p95_bound_ms",
     "stock_lock_p95_bound_ms",
     "commit_p95_bound_ms",
+    "connection_acquire_p95_bound_ms",
+    "user_lookup_p95_bound_ms",
+    "company_check_p95_bound_ms",
+    "sql_execute_total_p95_bound_ms",
+    "requested_seconds",
+    "active_seconds",
+    "drain_seconds",
     "nfr01_status",
 )
 
@@ -235,11 +276,13 @@ def write_profile_evidence(
         "",
         "- Pre-auth mide desde entrada al middleware hasta autenticación: preparación y posibles esperas, no una cola aislada.",
         "- Histogramas de un worker: snapshots filtrados antes/después en archivos .prom; dos workers: N/D por registros independientes.",
-        "- Las cotas p95 no se suman ni restan. HTTP proviene del CSV periódico de Locust; el HTML de cierre puede diferir.",
-        "- No hay drenaje de solicitudes al terminar Locust ni captura atómica entre histogramas: los conteos HTTP/pre-auth/auth/fases pueden diferir y no representan una cohorte idéntica.",
+        "- Las cotas p95 no se suman ni restan. HTTP usa el resumen final JSON; CSV periódicos se conservan como fuente histórica.",
+        "- Locust espera hasta 45 s a tareas pendientes; el resumen exige iniciadas=terminadas=respuestas y cero fallos. Con un worker se cotejan las muestras de todos los histogramas.",
+        "- Se exige parada normal y duración activa dentro de solicitada ± min(2 s, 10%); se registran duración solicitada, activa y drenaje (test_stopping → test_stop, excluye HTML).",
+        "- Connection acquire incluye espera, ping/apertura y preparación transaccional. SQL mide tiempo DBAPI (driver/red/servidor), se solapa con los lookups ORM y no incluye todo el trabajo de estos.",
         "",
-        "| workers | usuarios | solicitudes | fallos | RPS | p50 ms | p95 ms | pre-auth p95 ≤ ms | auth p95 ≤ ms | tenancy p95 ≤ ms | init p95 ≤ ms | lock p95 ≤ ms | commit p95 ≤ ms | NFR-01 |",
-        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|",
+        "| workers | usuarios | solicitudes | fallos | RPS | p50 ms | p95 ms | pre-auth p95 ≤ ms | auth p95 ≤ ms | tenancy p95 ≤ ms | init p95 ≤ ms | lock p95 ≤ ms | commit p95 ≤ ms | conexión p95 ≤ ms | usuario p95 ≤ ms | empresa p95 ≤ ms | SQL p95 ≤ ms | solicitada s | activa s | drenaje s | NFR-01 |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|",
     ]
     for row in rows:
         values = ["N/D" if row[column] is None else str(row[column]) for column in EVIDENCE_COLUMNS]
@@ -255,6 +298,10 @@ def write_checkout_metric_snapshot(path: Path, metrics: str) -> None:
         ("checkout_pre_auth_duration_seconds", "", snapshot.pre_auth_buckets),
         ("checkout_auth_duration_seconds", "", snapshot.auth_buckets),
         *[
+            ("checkout_auth_db_duration_seconds", f'stage="{stage}",', buckets)
+            for stage, buckets in sorted(snapshot.auth_db_buckets.items())
+        ],
+        *[
             ("checkout_phase_duration_seconds", f'phase="{phase}",', buckets)
             for phase, buckets in sorted(snapshot.phase_buckets.items())
         ],
@@ -267,6 +314,35 @@ def write_checkout_metric_snapshot(path: Path, metrics: str) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def read_final_checkout_stats(path: Path) -> dict:
+    """Reject unfinished tasks and failed responses rather than certify partial data."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    tolerance = min(2.0, data["requested_seconds"] * 0.1)
+    if (
+        not data["normal_stop"]
+        or data["requested_seconds"] <= 0
+        or abs(data["active_seconds"] - data["requested_seconds"]) > tolerance
+        or not (data["started"] == data["finished"] == data["requests"] > 0)
+        or data["failures"]
+    ):
+        raise ValueError("Ventana de carga incompleta o con fallos; no se certifica.")
+    return {
+        "Request Count": data["requests"], "Failure Count": data["failures"],
+        "Requests/s": data["rps"], "50%": data["p50_ms"], "95%": data["p95_ms"],
+        "drain_seconds": data["drain_seconds"],
+        "requested_seconds": data["requested_seconds"], "active_seconds": data["active_seconds"],
+    }
+
+
+def validate_completed_observations(delta: CheckoutMetricSnapshot, requests: int) -> None:
+    """A successful single-worker run must contain the same completed population."""
+    groups = [delta.pre_auth_buckets, delta.auth_buckets]
+    groups.extend(delta.phase_buckets.get(phase, {}) for phase in CHECKOUT_PHASES)
+    groups.extend(delta.auth_db_buckets.get(stage, {}) for stage in CHECKOUT_AUTH_DB_STAGES)
+    if any(buckets.get(math.inf) != requests for buckets in groups):
+        raise ValueError("Las muestras de checkout no coinciden con las respuestas finales.")
+
+
 def run_locust_checkout(
     target: str,
     users: int,
@@ -276,6 +352,7 @@ def run_locust_checkout(
     run_time: str,
 ) -> None:
     """Run one synthetic checkout-only level using a temporary fixture file."""
+    seconds = profile_duration_seconds(run_time)
     subprocess.run(
         [
             sys.executable,
@@ -291,16 +368,19 @@ def run_locust_checkout(
             str(users),
             "--spawn-rate",
             str(min(spawn_rate, users)),
-            "--run-time",
-            run_time,
+            "--stop-timeout",
+            "45",
             "--csv",
             str(prefix),
             "--html",
             str(prefix.with_suffix(".html")),
         ],
         cwd=PROJECT_ROOT,
-        env={**os.environ, "S4_6_LOCUST_FIXTURE": str(fixture_path)},
+        env={**os.environ, "S4_6_LOCUST_FIXTURE": str(fixture_path),
+             "S4_6_PROFILE_RUN_TIME": f"{seconds}s",
+             "S4_6_FINAL_STATS": str(prefix.with_name(f"{prefix.name}-final.json"))},
         check=True,
+        timeout=seconds + 45 + 120,  # active + drain + bounded startup/report allowance
     )
 
 
@@ -320,6 +400,7 @@ def run_profile_matrix(
     validate_profile_matrix(PROFILE_USERS, PROFILE_WORKERS)
     if spawn_rate <= 0:
         raise ValueError("El spawn rate debe ser mayor que cero.")
+    run_time = f"{profile_duration_seconds(run_time)}s"
     evidence_dir.mkdir(parents=True, exist_ok=True)
     run_migrations(database_url)
     stamp = stamp or datetime.now(UTC).strftime("%Y-%m-%dT%H%M%SZ")
@@ -357,6 +438,7 @@ def run_profile_matrix(
                     metrics_after = (
                         fetch_prometheus_metrics(target) if workers == 1 else None
                     )
+                    final_stats = read_final_checkout_stats(prefix.with_name(f"{prefix.name}-final.json"))
                     if metrics_after is not None:
                         write_checkout_metric_snapshot(
                             prefix.with_name(f"{prefix.name}-metrics-after.prom"), metrics_after
@@ -368,6 +450,7 @@ def run_profile_matrix(
                             stats_path=prefix.with_name(f"{prefix.name}_stats.csv"),
                             metrics_before=metrics_before,
                             metrics_after=metrics_after,
+                            final_stats=final_stats,
                         )
                     )
                 finally:

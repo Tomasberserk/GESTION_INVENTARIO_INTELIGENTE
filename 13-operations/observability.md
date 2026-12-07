@@ -30,6 +30,7 @@ with a dedicated `CollectorRegistry` and exposed via `GET /metrics` (controlled 
 | `checkout_pre_auth_duration_seconds` | Histogram | *(none)* | Canonical checkout: middleware entry to authentication dependency entry; includes request preparation and possible scheduling waits, not an isolated queue measurement |
 | `checkout_auth_duration_seconds` | Histogram | *(none)* | Canonical checkout authentication dependency, including JWT validation, user query and active-company validation; records rejected JWTs that enter this dependency too |
 | `checkout_phase_duration_seconds` | Histogram | `phase` | Fixed phases: `tenancy`, `sale_initialize`, `stock_lock`, `commit`; intervals include the work and waits inside each phase |
+| `checkout_auth_db_duration_seconds` | Histogram | `stage` | Opt-in auth stages: `connection_acquire`, `user_lookup`, `company_check`, `sql_execute_total`; stages overlap and are not additive |
 
 ### Checkout diagnostic interpretation
 
@@ -42,17 +43,38 @@ with a dedicated `CollectorRegistry` and exposed via `GET /metrics` (controlled 
   and saves reconstructed, allowlisted bucket snapshots as `*-metrics-*.prom`.
   Each p95 is a bucket upper bound, not an exact percentile. Bounds cannot be
   added or subtracted to attribute HTTP latency to an unmeasured interval.
-- Scrapes are not atomic across histogram families. The runner currently
-  samples immediately after Locust exits, without draining in-flight requests;
-  pre-auth, auth, commit and completed HTTP response counts can differ. These
-  interval deltas are diagnostic observations, not a matched request cohort.
-  Compare their sample counts before interpreting timings.
+- The capacity runner allows up to 45 seconds for pending Locust tasks to
+  finish. Final JSON records started/finished/response counts and failures;
+  incomplete or failed runs are rejected. A normal stop and active duration
+  within ±min(2 seconds, 10%) of the requested duration are required.
+  `test_start`/`test_stopping` bound active time; `test_stop` freezes drain
+  time before HTML rendering. The profile owns a monotonic deadline instead
+  of the CLI timer, closes admission before draining, and shares one 45-second
+  budget with Locust's fallback stop. Reentrant stops do not reset that budget.
+  Durations are validated before database mutations; a subprocess watchdog
+  allows active time + 45 s drain + 120 s startup/reporting, then fails closed.
+  With one worker, every histogram's
+  delta count must match final HTTP responses. Historical S4-6D/F evidence
+  predates this guard and contains explicitly unequal populations. Scrapes are
+  not atomic; the new check runs only after client tasks have finished.
 - These registries are process-local. The one-worker diagnostic can use their
   deltas; the two-worker diagnostic reports internal timings as `N/D` because
   independent registries are not aggregated. HTTP timings still come from Locust.
-- Pre-auth, auth and internal phase measurements do not isolate connection-pool
-  acquisition, individual SQL queries, thread-pool scheduling or host CPU pressure.
-  They narrow the next investigation but do not prove a specific bottleneck.
+- `CHECKOUT_AUTH_DIAGNOSTICS` is off by default and enabled in the isolated
+  capacity Compose and in the Uvicorn child owned by the local runner. The
+  SQLAlchemy listeners remain registered when off (dispatch overhead only,
+  without collecting timing or SQL). After valid JWT decoding, it times acquisition on the same
+  session just before the user lookup. This includes pool wait, connection
+  opening/pre-ping and transaction preparation, not pure pool queue time.
+- SQLAlchemy cursor events accumulate DBAPI execution time only inside the
+  authentication ContextVar. No SQL text or parameters are retained. This
+  includes driver/network/server time and excludes ORM compilation/materialization
+  and some fetching; it is not PostgreSQL CPU time. User/company wall timings
+  include their ORM work. SQL overlaps these stages, so neither durations nor
+  percentile bounds should be added. Error and normal paths clear the context.
+- Thread scheduling and host pressure remain unisolated. Instrumentation adds
+  overhead and enables earlier connection acquisition in the diagnostic only;
+  comparisons with previous runs are not a controlled performance improvement.
 
 ### Cardinality and privacy guarantees
 

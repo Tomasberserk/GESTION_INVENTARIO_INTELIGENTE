@@ -169,6 +169,23 @@ Faltan aceptación humana y CI remoto.
 
 ## Self-review
 
+### Continuación S4-6D/G — resultado parcial 2026-12-07
+
+- [x] Diagnóstico opt-in conexión/ORM/SQL con contextos aislados y etiquetas fijas.
+- [x] Reloj monotónico, drenaje idempotente de 45 s, watchdog y validación de
+  duración/poblaciones; 31 pruebas dirigidas finales en verde, Ruff/compileall,
+  ocho contratos de imports y revisión independiente sin bloqueantes.
+- [ ] Completar ocho niveles de carga: la [matriz parcial 210210Z](../../audits/evidence/s4-6d-checkout-capacity-2026-12-07T210210Z.md)
+  verifica 1/10/25 usuarios, pero un timeout de preparación bloqueó 50.
+  El [intento 211212Z](../../audits/evidence/s4-6d-checkout-capacity-2026-12-07T211212Z.md)
+  registra la ventana excesiva, su exclusión y detención explícita.
+- [ ] Certificar la revisión publicada en CI Linux de la PR #2 hacia dev.
+  La regresión Linux inicial tuvo 210 passed, global 84,61% y POS 95%; la
+  ampliación HTTP local se interrumpió en Windows y no se declara exitosa.
+
+Publicación autorizada en feature, sin merge. NFR-01 permanece FAIL histórico.
+Bitácora y estados vigentes: `docs/IA_BITACORA.md` y `PLAN_ACTIVO.md`.
+
 - Spec coverage: Tasks 1–3 produce the protected measurements and evidence;
   Task 4 preserves governance and separates diagnosis from optimisation.
 - Type consistency: Task 1 exports snapshots consumed by Task 2/3; Task 2

@@ -1,0 +1,4 @@
+workers,users,requests,failures,rps,p50_ms,p95_ms,pre_auth_p95_bound_ms,auth_p95_bound_ms,tenancy_p95_bound_ms,sale_initialize_p95_bound_ms,stock_lock_p95_bound_ms,commit_p95_bound_ms,connection_acquire_p95_bound_ms,user_lookup_p95_bound_ms,company_check_p95_bound_ms,sql_execute_total_p95_bound_ms,requested_seconds,active_seconds,drain_seconds,nfr01_status
+1,1,123,0,4.10846844103603,41.0,94.0,10.0,25.0,10.0,10.0,25.0,25.0,5.0,10.0,10.0,10.0,30,30.075684044999434,0.002618163000079221,N/A
+1,10,227,0,7.4899738693798135,620.0,2800.0,1000.0,1000.0,250.0,250.0,300.0,1000.0,500.0,300.0,250.0,500.0,30,30.281937268000547,0.04426731499916059,N/A
+1,25,476,0,15.172880843268878,720.0,5100.0,2500.0,1000.0,250.0,250.0,250.0,500.0,1000.0,250.0,250.0,250.0,30,30.37200070200015,1.0411989509993873,N/A

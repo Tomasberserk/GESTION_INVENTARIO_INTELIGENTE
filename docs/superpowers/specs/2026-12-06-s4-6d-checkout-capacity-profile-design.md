@@ -111,3 +111,41 @@ Verificación: solicitudes HTTP reales (venta, JWT inválido y exclusión de
 GET/alias), deltas reproducibles sin PII, matriz Docker completa y regresión
 Linux con PostgreSQL y cobertura global/POS 80/90. Este alcance no autoriza
 cambiar pool, locks, consultas, índices ni workers de producción.
+
+## Continuación S4-6D/G — medición y push autorizados 2026-12-07
+
+Se agrega diagnóstico opt-in (`CHECKOUT_AUTH_DIAGNOSTICS=true` en el perfil
+aislado; apagado por defecto). Tras validar JWT, la misma sesión adquiere su
+conexión justo antes del lookup existente. La duración abarca espera/apertura,
+ping y preparación transaccional: no se denomina espera pura de pool.
+Se miden por separado los límites ORM de usuario/empresa y se acumula tiempo
+DBAPI por eventos SQLAlchemy dentro de un ContextVar local a autenticación.
+Se registran únicamente histogramas con cuatro etiquetas fijas; nunca SQL,
+parámetros, identificadores o tokens. El tiempo SQL se solapa con los lookups
+y no se suma a ellos. No representa tiempo puro de CPU de PostgreSQL.
+
+Locust dispone de 45 s adicionales para terminar sus tareas. Un resumen final
+filtrado registra iniciadas/terminadas/respuestas/fallos y estadísticas finales;
+la matriz rechaza una ventana incompleta. Con un worker también coteja conteos
+delta antes/después de pre-auth, auth y fases. Con dos workers no usa histogramas
+independientes como una agregación. Se conserva la evidencia histórica previa,
+se registra duración configurada y de drenaje por separado y no se modifica la
+meta canónica ni la configuración productiva. Después de regresión y revisión,
+se publica la feature autorizada y se consulta CI; `dev/main` no se modifican.
+
+Revisión técnica del diseño/implementación: duración activa congelada entre
+`test_start` y `test_stopping`, drenaje hasta `test_stop` (excluye HTML), y
+rechazo de parada no normal o ventana fuera de la solicitada ±
+min(2 s, 10%). El runner local activa el opt-in explícitamente en su hijo,
+igual que Compose. Los listeners Engine permanecen registrados incluso con
+diagnóstico apagado; existe coste de despacho, aunque no se guardan mediciones.
+
+Tras dos intentos rechazados en ejecución real, el perfil cuenta su plazo
+desde un reloj monotónico propio en `test_start` y no usa el temporizador CLI
+de Locust. Al detenerse cierra la admisión antes de esperar tareas activas;
+comparte un único presupuesto de 45 s con la parada nativa. La parada es
+idempotente y un cierre prematuro invalida el resumen. El proceso padre valida
+duración positiva antes de migraciones y añade un watchdog de duración activa
++ 45 s de drenaje + 120 s de arranque/reporte. La corrida normal ya iniciada
+precede a estos últimos guards de entradas inválidas/paradas anormales: se
+documenta esa distinción entre evidencia de carga y pruebas dirigidas/CI.

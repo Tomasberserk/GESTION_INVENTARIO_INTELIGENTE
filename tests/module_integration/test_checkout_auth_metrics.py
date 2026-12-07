@@ -34,9 +34,10 @@ def test_invalid_checkout_token_is_timed(client):
 
 
 @pytest.mark.parametrize("prefix,increment", [("/api/v1", 1), ("/api", 0), ("", 0)])
-def test_real_checkout_times_only_canonical_auth(client, prefix, increment):
+def test_real_checkout_times_only_canonical_auth(client, prefix, increment, monkeypatch):
     """Real sales count once; catalog reads and legacy aliases never add auth samples."""
     suffix = uuid.uuid4().hex
+    monkeypatch.setenv("CHECKOUT_AUTH_DIAGNOSTICS", "true")
     registered = client.post(
         "/api/v1/auth/registro-completo",
         json={"nombre_comercial": "Tienda metricas", "nit_o_cedula": suffix,
@@ -56,6 +57,7 @@ def test_real_checkout_times_only_canonical_auth(client, prefix, increment):
     assert product.status_code == 201
     before = auth_count(client)
     before_pre_auth = pre_auth_count(client)
+    before_db = checkout_metric_snapshot(client.get("/metrics").text).auth_db_buckets
     assert client.get(f"/api/v1/ventas/{company}", headers=headers).status_code == 200
     assert auth_count(client) == before
     assert pre_auth_count(client) == before_pre_auth
@@ -67,5 +69,8 @@ def test_real_checkout_times_only_canonical_auth(client, prefix, increment):
     assert auth_count(client) == before + increment
     assert pre_auth_count(client) == before_pre_auth + increment
     metrics = client.get("/metrics").text
+    after_db = checkout_metric_snapshot(metrics).auth_db_buckets
+    for stage in ("connection_acquire", "user_lookup", "company_check", "sql_execute_total"):
+        assert after_db.get(stage, {}).get(math.inf, 0) == before_db.get(stage, {}).get(math.inf, 0) + increment
     assert payload["access_token"] not in metrics
     assert company not in metrics

@@ -174,21 +174,21 @@ def test_profile_matrix_owns_only_its_children_and_deletes_every_fixture(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The complete diagnostic orchestration remains local, finite and self-cleaning."""
+    import json
+
     import scripts.run_s4_6_capacity_profile as profile
 
     events: list[tuple[str, object]] = []
     processes: list[_OwnedProcess] = []
     fixture_counter = iter(range(1, 20))
-    metric_text = "\n".join(
-        [
-            'checkout_auth_duration_seconds_bucket{le="0.1"} 1',
-            'checkout_auth_duration_seconds_bucket{le="+Inf"} 1',
-            *[
-                f'checkout_phase_duration_seconds_bucket{{phase="{phase}",le="0.1"}} 1'
-                for phase in ("tenancy", "sale_initialize", "stock_lock", "commit")
-            ],
-        ]
-    )
+    metric_count = 0
+
+    def metric_text():
+        groups = [('checkout_auth_duration_seconds', ''), ('checkout_pre_auth_duration_seconds', '')]
+        groups += [('checkout_phase_duration_seconds', f'phase="{phase}",') for phase in profile.CHECKOUT_PHASES]
+        groups += [('checkout_auth_db_duration_seconds', f'stage="{stage}",') for stage in profile.CHECKOUT_AUTH_DB_STAGES]
+        return '\n'.join(f'{name}_bucket{{{labels}le="{bound}"}} {metric_count}'
+                         for name, labels in groups for bound in ("0.1", "+Inf"))
 
     monkeypatch.setattr(profile, "run_migrations", lambda url: events.append(("migrate", url)))
     monkeypatch.setattr(profile, "reserve_local_port", lambda: 8123)
@@ -204,7 +204,7 @@ def test_profile_matrix_owns_only_its_children_and_deletes_every_fixture(
 
     monkeypatch.setattr(profile, "launch_local_uvicorn", launch)
     monkeypatch.setattr(profile, "wait_for_live_health", lambda target: events.append(("live", target)))
-    monkeypatch.setattr(profile, "fetch_prometheus_metrics", lambda target: metric_text)
+    monkeypatch.setattr(profile, "fetch_prometheus_metrics", lambda target: metric_text())
 
     def fixture_path() -> Path:
         return tmp_path / f"fixture-{next(fixture_counter)}.json"
@@ -217,7 +217,14 @@ def test_profile_matrix_owns_only_its_children_and_deletes_every_fixture(
     )
 
     def run_locust(target: str, users: int, fixture: Path, prefix: Path, spawn_rate: int, run_time: str) -> None:
+        nonlocal metric_count
         del target, fixture, spawn_rate, run_time
+        metric_count += users
+        prefix.with_name(f"{prefix.name}-final.json").write_text(json.dumps({
+            "started": users, "finished": users, "requests": users, "failures": 0,
+            "rps": 1, "p50_ms": 10, "p95_ms": 20, "drain_seconds": 0.1,
+            "requested_seconds": 30, "active_seconds": 30, "normal_stop": True,
+        }))
         prefix.with_name(f"{prefix.name}_stats.csv").write_text(
             "Type,Name,Request Count,Failure Count,Requests/s,50%,95%\n"
             f"POST,/api/v1/ventas/:empresa_id,{users},0,1.0,10,20\n",
@@ -383,3 +390,77 @@ def test_saved_metric_snapshot_recalculates_pre_auth_without_dynamic_data(tmp_pa
     after = checkout_metric_snapshot(saved)
     before = checkout_metric_snapshot('checkout_pre_auth_duration_seconds_bucket{le="0.5"} 3')
     assert checkout_metric_delta(before, after).pre_auth_buckets[0.5] == 7
+
+
+def test_final_load_summary_rejects_interrupted_or_failed_requests(tmp_path):
+    import json
+
+    from scripts.run_s4_6_capacity_profile import read_final_checkout_stats
+
+    path = tmp_path / "final.json"
+    valid = {"started": 4, "finished": 4, "requests": 4, "failures": 0,
+             "rps": 2, "p50_ms": 10, "p95_ms": 20, "drain_seconds": 0.2,
+             "requested_seconds": 30, "active_seconds": 30, "normal_stop": True}
+    path.write_text(json.dumps(valid))
+    assert read_final_checkout_stats(path)["Request Count"] == 4
+    for broken in ({"finished": 3}, {"requests": 3}, {"failures": 1}, {"started": 0}, {"active_seconds": 10}, {"active_seconds": 60}, {"normal_stop": False}):
+        path.write_text(json.dumps({**valid, **broken}))
+        with pytest.raises(ValueError, match="incompleta"):
+            read_final_checkout_stats(path)
+
+
+def test_completed_histograms_must_match_final_http_population():
+    from app.platform.metrics import checkout_metric_delta, checkout_metric_snapshot
+    from scripts.run_s4_6_capacity_profile import validate_completed_observations
+
+    empty = checkout_metric_snapshot("")
+    after = checkout_metric_snapshot('\n'.join([
+        'checkout_auth_duration_seconds_bucket{le="+Inf"} 4',
+        'checkout_pre_auth_duration_seconds_bucket{le="+Inf"} 5',
+    ]))
+    with pytest.raises(ValueError, match="muestras"):
+        validate_completed_observations(checkout_metric_delta(empty, after), 4)
+
+
+def test_local_profile_enables_diagnostics_in_its_child(monkeypatch):
+    import scripts.run_s4_6_capacity_profile as profile
+
+    observed = {}
+    monkeypatch.delenv("CHECKOUT_AUTH_DIAGNOSTICS", raising=False)
+    monkeypatch.setattr(profile.subprocess, "Popen", lambda *args, **kwargs: observed.update(kwargs))
+    profile.launch_local_uvicorn(8123, 1, "postgresql://localhost/gestion_s4_6_test")
+    assert observed["env"]["CHECKOUT_AUTH_DIAGNOSTICS"] == "true"
+
+
+def test_load_clock_excludes_report_rendering_from_drain(tmp_path, monkeypatch):
+    import json
+    import runpy
+    import sys
+    from types import SimpleNamespace
+
+    fixtures = tmp_path / "fixtures.json"
+    fixtures.write_text(json.dumps([{"token": "synthetic", "empresa_id": "a", "producto_id": "b"}]))
+    final = tmp_path / "final.json"
+    monkeypatch.setenv("S4_6_LOCUST_FIXTURE", str(fixtures))
+    monkeypatch.setenv("S4_6_FINAL_STATS", str(final))
+    event = SimpleNamespace(add_listener=lambda fn: fn)
+    monkeypatch.setitem(sys.modules, "locust", SimpleNamespace(
+        HttpUser=object, between=lambda *args: None, task=lambda fn: fn,
+        events=SimpleNamespace(test_start=event, test_stopping=event, test_stop=event, quitting=event),
+    ))
+    monkeypatch.setitem(sys.modules, "locust.util.timespan", SimpleNamespace(parse_timespan=lambda value: 30))
+    namespace = runpy.run_path("tests/stress/locust_checkout_only.py")
+    clock = iter([100.0, 130.0, 132.0, 200.0])
+    monkeypatch.setattr(namespace["time"], "perf_counter", lambda: next(clock))
+    namespace["mark_load_start"](None)
+    namespace["mark_drain_start"](None)
+    namespace["mark_drain_end"](None)
+    namespace["_attempts"].update(started=4, finished=4)
+    entry = SimpleNamespace(num_requests=4, num_failures=0, total_rps=1,
+                            get_response_time_percentile=lambda percentile: 20)
+    environment = SimpleNamespace(runner=SimpleNamespace(state="stopped", stats=SimpleNamespace(get=lambda *args: entry)),
+                                  parsed_options=SimpleNamespace(run_time="30s"))
+    namespace["save_final_checkout_stats"](environment)
+    result = json.loads(final.read_text())
+    assert result["active_seconds"] == 30
+    assert result["drain_seconds"] == 2

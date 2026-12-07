@@ -1862,3 +1862,97 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 > **Declaración de uso de IA:** La IA asistió en diagnóstico, implementación,
 > pruebas y documentación. La aceptación final y cualquier optimización
 > posterior corresponden al equipo humano.
+
+## Sesión 2026-12-07 — S4-6D/G: conexión, SQL, drenaje y push autorizado
+
+- El usuario pidió ejecutar la siguiente medición y luego hacer push. Alcance:
+  feature `Tomasberserk/s4-6-cierre-mvp`; sin merge directo a `dev/main`.
+- IA implementadora: diagnóstico opt-in en `app/platform/auth_diagnostics.py`,
+  eventos SQLAlchemy con ContextVar, etiquetas fijas y sin consultas/params/PII;
+  adquisición de conexión antes del lookup existente en la misma sesión,
+  medición ORM de usuario/empresa y acumulación de ejecución DBAPI. No se
+  modificaron consultas, pool, locks, índices ni contratos de autorización.
+- RED DB: `3 failed` por módulo ausente; GREEN unitarias SQL y métricas:
+  `7 passed`. RED de resumen/drenaje: `2 failed`; GREEN conjunto inicial:
+  `18 passed`. Pruebas SQL reales incluyen error y limpieza entre contextos;
+  las pruebas HTTP conservan venta, JWT inválido y exclusión GET/alias.
+- Regresión Linux/PostgreSQL inicial: **210 passed, 0 failed, 0 skipped**, 62
+  warnings conocidos, `281,61 s`, cobertura global **84,61 %** (`3.541/4.185`
+  statements), POS **95 %** (`124/130`). Artefactos
+  `docs/audits/evidence/s4-6g-regression-2026-12-07-{junit,coverage}.xml`.
+  Las pruebas ordinarias HTTP usan SQLite; concurrencia/migraciones usan
+  PostgreSQL efímero con migraciones `001–015`. Esta corrida precede al ajuste
+  final del runner descrito abajo; CI deberá verificar la revisión publicada.
+- Segundo agente IA, sin historial de la sesión, revisó en lectura y señaló
+  tres importantes: ventana corta no rechazada, drenaje incluyendo HTML y
+  flag de diagnóstico ausente en la CLI local. Se reprodujeron los tres en RED
+  (`3 failed`) y se corrigieron en una pasada. GREEN final **20 passed** y Ruff
+  limpio. Se registra duración solicitada/activa/drenaje; se exige parada normal
+  y duración activa >= solicitada menos min(2 s, 10%). `test_stop` detiene el
+  reloj antes de generar HTML. El hijo Uvicorn del runner activa el diagnóstico.
+- Dictamen del revisor: 0 críticos y tres importantes resueltos; apto para
+  medir y publicar feature, sujeto a evidencia y CI. Observación menor aceptada
+  y documentada: los listeners conservan coste de despacho cuando el opt-in
+  está apagado, sin capturar tiempos ni SQL. No se exige overhead cero.
+- El resumen final JSON es filtrado y exige iniciadas=terminadas=respuestas,
+  todas exitosas; con un worker se cotejan también las muestras de los diez
+  histogramas. Locust dispone de 45 s para terminar tareas pendientes. Se
+  conserva CSV periódico/HTML como fuentes crudas diferenciadas.
+- Recursos observados: Docker Linux, 2 CPU y 1.997.266.944 bytes de memoria,
+  compartidos con seis contenedores ajenos que no se detuvieron.
+- Dos intentos de carga fueron rechazados, sin certificar resultados parciales:
+  `2026-12-07T204837Z` tuvo 1.008 iniciadas y 1.007 terminadas a 10 usuarios;
+  `2026-12-07T205355Z` terminó 88/88 sin fallos, pero su ventana fue de
+  25,55 s frente a 30 s solicitados. Se conservan sus artefactos como evidencia
+  rechazada. El temporizador CLI de Locust no basta para garantizar la ventana
+  medida en este host. Corrección acotada del runner: plazo monotónico propio
+  desde `test_start`, cierre de admisión y espera de pendientes antes de detener
+  usuarios, compartiendo el presupuesto de drenaje de 45 s. No se relajan los
+  criterios de población ni duración, ni se cambia el checkout de producción.
+- RED adicional de reloj/drenaje: `4 failed`; GREEN dirigido: `24 passed`.
+  La revisión independiente detectó dos bordes: duración inválida podía dejar
+  carga sin temporizador y una parada reentrante reiniciaba el presupuesto.
+  RED: `7 failed, 4 passed`; correcciones: validación previa a toda mutación,
+  normalización de duración, watchdog externo y drenaje idempotente. GREEN:
+  **31 passed**, 1 warning conocido. El revisor confirmó cero bloqueantes.
+  La matriz ya iniciada cubre la ruta normal de 30 s anterior a estos guards
+  finales; los guards de entrada/parada anormal se verifican con pruebas y CI.
+- El intento `2026-12-07T210210Z` completó con poblaciones coincidentes los
+  niveles de 1/10/25 usuarios (123/227/476 respuestas; p95 HTTP 94/2.800/5.100 ms),
+  pero se abortó antes de medir 50 usuarios: timeout de 15 s en el registro de
+  una tienda sintética durante preparación de fixtures. No se aumentó ese
+  límite ni se certificó la matriz completa. Los contenedores/red propios se
+  retiraron en `finally`. Se inicia una repetición acotada con la revisión final.
+- Último intento `2026-12-07T211212Z`: 1 usuario, 89 respuestas, cero fallos,
+  p95 610 ms y 31,913 s activos. A 10 usuarios hubo 10 respuestas, cero fallos,
+  pero p95 68.000 ms, 56,709 s activos y 11,453 s de drenaje. Esa ventana no
+  es comparable con 30 s. Se detuvo únicamente el contenedor propio (exit 137
+  por detención explícita; no se interpreta como OOM); el siguiente nivel de
+  25 usuarios quedó sin JSON final. Se retiraron contenedores y red en finally.
+- Se añadió rechazo simétrico de ventanas fuera de solicitada ±min(2 s, 10%).
+  RED: 1 failed porque aceptaba `active_seconds=60`; corrección sin cambiar
+  cargas ni contratos de negocio. La revisión independiente confirmó las
+  tres filas válidas de `210210Z`, sus treinta conteos delta, y exclusión de
+  la fila de diez usuarios de `211212Z`; cero bloqueantes para push técnico.
+  Se corrigió además la codificación UTF-8 del Markdown parcial y se revalidó
+  con el margen final. No hubo medición nueva válida a 50 usuarios/2 workers.
+- La ejecución dirigida ampliada en Windows alcanzó 31 casos y quedó detenida
+  al entrar en pruebas HTTP/TestClient; se interrumpió ese proceso propio.
+  No se presenta como suite exitosa. La regresión completa Linux inicial de
+  210 casos sigue siendo evidencia previa; la revisión exacta queda para CI.
+- Resultado de medición: **PARCIAL**, NFR-01 conserva su **FAIL histórico**.
+  Se actualizan los documentos canónicos y se preparan código/evidencia para
+  el push autorizado a la feature. No se optimizaron pool, consultas, índices
+  ni locks; siguiente paso de rendimiento: recursos estables, matriz completa
+  y luego benchmark canónico. La promoción a dev/main requiere revisión y CI.
+- Verificación final de la revisión que se publica: **31 passed, 1 warning,
+  4,80 s** (sin la ampliación HTTP bloqueada), Ruff y compileall en exit 0,
+  ocho contratos KEPT, `git diff --check` limpio. Escaneo de los cuatro prefijos
+  de carga y XML de regresión: sin JWT, bearer ni claves del perfil. Solo se
+  retiraron espacios de líneas vacías de los HTML; datos crudos preservados.
+  `docker ps` y `docker network ls` filtrados por proyecto: cero recursos.
+  Se publica la feature autorizada y se verifica CI antes de cualquier promoción.
+
+> **Declaración IA:** La IA asistió en implementación, pruebas, revisión y
+> documentación. La aceptación final y decisiones de optimización pertenecen
+> al equipo humano; medir no equivale a cerrar NFR-01.

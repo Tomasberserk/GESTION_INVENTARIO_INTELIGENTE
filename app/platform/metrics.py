@@ -43,6 +43,16 @@ SALES_COMPLETED_TOTAL = Counter(
 )
 
 CHECKOUT_PHASES = frozenset({"tenancy", "sale_initialize", "stock_lock", "commit"})
+CHECKOUT_AUTH_DB_STAGES = frozenset({
+    "connection_acquire", "user_lookup", "company_check", "sql_execute_total",
+})
+CHECKOUT_AUTH_DB_DURATION_SECONDS = Histogram(
+    "checkout_auth_db_duration_seconds",
+    "Opt-in auth database diagnostics; SQL overlaps ORM stages and is not additive.",
+    ["stage"],
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1.0, 2.5, 5.0, 10.0),
+    registry=METRICS_REGISTRY,
+)
 
 CHECKOUT_PHASE_DURATION_SECONDS = Histogram(
     "checkout_phase_duration_seconds",
@@ -67,7 +77,7 @@ CHECKOUT_PRE_AUTH_DURATION_SECONDS = Histogram(
 )
 
 _HISTOGRAM_BUCKET_PATTERN = re.compile(
-    r"^(?P<name>checkout_(?:pre_auth|auth|phase)_duration_seconds)_bucket"
+    r"^(?P<name>checkout_(?:pre_auth|auth_db|auth|phase)_duration_seconds)_bucket"
     r"(?:\{(?P<labels>[^}]*)\})?\s+(?P<count>\S+)$"
 )
 
@@ -79,6 +89,13 @@ class CheckoutMetricSnapshot:
     auth_buckets: dict[float, float]
     phase_buckets: dict[str, dict[float, float]]
     pre_auth_buckets: dict[float, float]
+    auth_db_buckets: dict[str, dict[float, float]]
+
+
+def record_checkout_auth_db_duration(stage: str, elapsed_seconds: float) -> None:
+    if stage not in CHECKOUT_AUTH_DB_STAGES:
+        raise ValueError("Invalid auth DB timing stage")
+    CHECKOUT_AUTH_DB_DURATION_SECONDS.labels(stage=stage).observe(elapsed_seconds)
 
 
 def record_sale_completed() -> None:
@@ -108,6 +125,7 @@ def checkout_metric_snapshot(metrics: str) -> CheckoutMetricSnapshot:
     auth_buckets: dict[float, float] = {}
     pre_auth_buckets: dict[float, float] = {}
     phase_buckets: dict[str, dict[float, float]] = {}
+    auth_db_buckets: dict[str, dict[float, float]] = {}
     for line in metrics.splitlines():
         match = _HISTOGRAM_BUCKET_PATTERN.match(line)
         if not match:
@@ -120,6 +138,11 @@ def checkout_metric_snapshot(metrics: str) -> CheckoutMetricSnapshot:
             continue
         bucket = math.inf if upper_bound == "+Inf" else float(upper_bound)
         count = float(match["count"])
+        if match["name"] == "checkout_auth_db_duration_seconds":
+            stage = labels.get("stage", "").strip('"')
+            if stage in CHECKOUT_AUTH_DB_STAGES:
+                auth_db_buckets.setdefault(stage, {})[bucket] = count
+            continue
         if match["name"] == "checkout_pre_auth_duration_seconds":
             pre_auth_buckets[bucket] = count
             continue
@@ -132,6 +155,7 @@ def checkout_metric_snapshot(metrics: str) -> CheckoutMetricSnapshot:
     return CheckoutMetricSnapshot(
         auth_buckets=auth_buckets, phase_buckets=phase_buckets,
         pre_auth_buckets=pre_auth_buckets,
+        auth_db_buckets=auth_db_buckets,
     )
 
 
@@ -160,6 +184,10 @@ def checkout_metric_delta(
     return CheckoutMetricSnapshot(
         auth_buckets=_subtract_buckets(before.auth_buckets, after.auth_buckets, "auth"),
         phase_buckets=phases,
+        auth_db_buckets={
+            stage: _subtract_buckets(before.auth_db_buckets.get(stage, {}), buckets, stage)
+            for stage, buckets in after.auth_db_buckets.items()
+        },
         pre_auth_buckets=_subtract_buckets(
             before.pre_auth_buckets, after.pre_auth_buckets, "pre_auth"
         ),
