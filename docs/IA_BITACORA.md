@@ -1691,6 +1691,10 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   `docs/superpowers/specs/2026-12-06-s4-6d-docker-internal-profile-design.md`.
   Aún no se implementa: la aceptación del documento de diseño precede al plan
   atómico y a cualquier cambio de Compose/runner.
+- El equipo aprobó el diseño Docker-interno. Se creó el plan atómico
+  `docs/superpowers/plans/2026-12-06-s4-6d-docker-internal-profile.md`; la
+  implementación permanece pendiente de revisión de ese plan y aplicará TDD,
+  limpieza obligatoria y bitácora antes de producir evidencia.
 
 > **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
 > del runner y documentación de sus límites. La decisión de interpretar los
