@@ -15,11 +15,13 @@ from app.platform.metrics import (
 
 def test_checkout_auth_metric_is_unlabelled_and_route_predicate_is_strict() -> None:
     """Only the canonical POS POST route may add authentication timing."""
+    before, _ = render_prometheus_metrics()
+    before_count = checkout_metric_snapshot(before.decode("utf-8")).auth_buckets[math.inf]
     record_checkout_auth_duration(0.01)
 
     metrics, _ = render_prometheus_metrics()
     metrics_text = metrics.decode("utf-8")
-    assert 'checkout_auth_duration_seconds_count 1.0' in metrics_text
+    assert checkout_metric_snapshot(metrics_text).auth_buckets[math.inf] == before_count + 1
     assert 'checkout_auth_duration_seconds_count{' not in metrics_text
 
     assert is_checkout_post_route("POST", "/api/v1/ventas/{empresa_id}") is True

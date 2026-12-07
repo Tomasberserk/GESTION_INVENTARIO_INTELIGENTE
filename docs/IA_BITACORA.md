@@ -1779,3 +1779,86 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 > pruebas RED/GREEN, ejecución controlada y redacción de evidencia. La decisión
 > de aceptar el riesgo o autorizar una optimización posterior corresponde al
 > equipo humano.
+
+## Sesión 2026-12-07 — S4-6D/F: completar observación del checkout
+
+- **Autorización:** el usuario aprobó reparar `auth=N/D` y observar dónde se
+  acumula el tiempo antes de escoger una optimización. Trabajo en la feature
+  `Tomasberserk/s4-6-cierre-mvp`, sin promoción directa a `dev` o `main`.
+- **Intervención IA:** análisis de causa, pruebas HTTP, corrección de selección
+  de ruta, instrumentación monotónica, ejecución controlada y actualización de
+  los documentos existentes. La revisión inicial del diff fue propia; al cierre
+  se solicitó una segunda revisión IA separada, registrada abajo.
+- **RED autenticación:** dos pruebas HTTP fallaron (venta canónica y JWT
+  inválido); dos casos de alias pasaron. La plantilla efectiva era
+  `/ventas/{empresa_id}`, mientras el selector solo aceptaba la plantilla
+  prefijada con `/api/v1`. Después de corregirlo: `8 passed` entre integración
+  y unitarias. No se cambió autorización, estado HTTP ni lógica de venta.
+- **RED evidencia:** `2 failed, 11 passed` por ausencia de snapshots persistidos
+  y del serializador filtrado. Se agregó `checkout_pre_auth_duration_seconds`
+  desde middleware hasta autenticación, y `.prom` reconstruidos con histogramas
+  permitidos. Pruebas del perfil y unitarias: `17 passed` tras la corrección.
+- **Límites:** pre-auth incluye preparación y posibles esperas; auth incluye
+  JWT y consultas de autorización. No aíslan pool, SQL, cola de hilos o CPU.
+  Las cotas p95 no se suman/restan. Con dos workers se mantiene `N/D` interno
+  porque los registros Prometheus son independientes.
+- **Gobernanza documental:** ampliados observabilidad, diseño y plan existentes.
+  Se corrigió además la descripción del runner canónico: exige 50 usuarios y
+  usa 60 s por defecto, pero permite configurar otra duración por CLI.
+  Se conserva toda evidencia anterior, incluido NFR-01 `FAIL`.
+- **Entorno observado antes de carga:** Docker Linux reportó 2 CPU y
+  1.997.266.944 bytes de memoria total (aprox. 1,86 GiB), compartidos con otros
+  seis contenedores activos además del entorno diagnóstico. No se detuvieron
+  servicios ajenos ni se leyó `.env`.
+- **Regresión integral GREEN:** imagen construida con Python `3.12.16`,
+  PostgreSQL efímero y migraciones `001–015`, archivos de auditoría montados
+  solo para lectura. `pytest tests -q -ra --tb=short --cov=app --cov-fail-under=80`
+  terminó **205 passed, 0 failed, 0 skipped, 62 warnings** en `257,50 s`;
+  cobertura global **84,38 %** (`3.473/4.116` statements), POS **95 %**
+  (`124/130`). Las cuatro pruebas HTTP nuevas pasaron dentro de esta suite.
+  Artefactos: `docs/audits/evidence/s4-6f-regression-2026-12-07-junit.xml` y
+  `s4-6f-regression-2026-12-07-coverage.xml`. Las pruebas HTTP ordinarias usan
+  SQLite en memoria; las pruebas específicas de migración/concurrencia usaron
+  PostgreSQL. No se afirma que todas las pruebas usen el mismo motor.
+- **Controles:** Ruff verde, `lint-imports` con `8 kept, 0 broken`, compilación
+  e higiene del diff aprobadas. Continúan los warnings conocidos de dependencias
+  y el aviso de coverage del archivo temporal que la prueba arquitectónica
+  elimina deliberadamente. El entorno efímero se retiró al finalizar.
+- **Carga medida:** ocho niveles `1/2 workers × 1/10/25/50 usuarios`, 30 s
+  configurados por nivel y rampa incluida, del 2026-12-07 19:55 a 20:01 UTC.
+  PostgreSQL `16.15`, Python `3.12.16`, Locust `2.24.1`; Compose terminó exit 0.
+  A 50 usuarios: CSV `1.123` respuestas/p95 `2.000 ms` con 1 worker y
+  `802`/`3.300 ms` con 2 workers. HTML final: `1.151` y `829` respectivamente,
+  mismos p95; 0 fallos HTTP reportados en los ocho niveles. Los contadores
+  de respuestas completadas no certifican entrega de respuesta a todo intento.
+- **Verificación de la nueva señal:** primer nivel, `123` muestras auth y
+  pre-auth coincidentes con HTML. A 50 usuarios, deltas `pre-auth=1.188`,
+  `auth=1.183`, cada fase de venta `1.182`; cotas p95 `500/2.500 ms` para
+  pre-auth/auth, `50 ms` tenancy, `100 ms` inicialización/bloqueo y `250 ms`
+  commit. Se recalcularon y cotejaron las **24 cotas** desde los 8 `.prom`.
+  Las distintas poblaciones y la ausencia de drenaje al finalizar se explican
+  expresamente; no se infiere duración de SQL, espera de pool ni porcentaje de
+  contribución al p95 HTTP. Se orienta el siguiente diagnóstico a autenticación.
+- **Evidencia:** `docs/audits/evidence/s4-6d-checkout-capacity-2026-12-07T195547Z.md`
+  y sus CSV/HTML/snapshots. Escaneo sin JWT/bearer ni credenciales del perfil;
+  solo se retiraron espacios de una línea vacía en los HTML, preservando datos.
+  `docker ps` y `docker network ls` filtrados por proyecto devolvieron cero
+  recursos restantes. Se mantiene la evidencia previa sin reescribirla.
+- **Estado final:** reparación de observabilidad verificada localmente;
+  S4-6D/S4-6 y NFR-01 permanecen abiertos. Candidato posterior único: separar
+  adquisición de conexión y SQL dentro de auth con ventana estabilizada y
+  recursos controlados. No se cambió pool, locks, índices, consultas, workers
+  de producción ni meta `<300 ms`. Trabajo preparado para commit local de
+  feature; aceptación humana y CI pendientes, sin push ni promoción.
+- **Segunda revisión IA:** un agente revisor separado y sin el historial de la
+  sesión examinó el diff en modo lectura, pruebas y evidencia. Recalculó las
+  24 cotas/conteos y comprobó XML de regresión, sin repetir suite ni carga.
+  Dictamen: listo para commit local/revisión, **0 críticos y 0 importantes**.
+  Señaló un menor: llevar la advertencia de ausencia de drenaje/poblaciones
+  distintas también al generador automático. Se incorporó esa línea de texto
+  y `pytest tests/audit/test_s4_6_capacity_profile.py -q --tb=short` terminó
+  **13 passed, 1 warning**. No constituye aprobación humana de promoción.
+
+> **Declaración de uso de IA:** La IA asistió en diagnóstico, implementación,
+> pruebas y documentación. La aceptación final y cualquier optimización
+> posterior corresponden al equipo humano.

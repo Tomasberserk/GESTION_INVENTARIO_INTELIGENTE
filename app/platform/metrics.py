@@ -19,6 +19,7 @@ from prometheus_client import (
 from starlette.middleware.base import BaseHTTPMiddleware
 
 METRICS_REGISTRY = CollectorRegistry()
+HTTP_REQUEST_STARTED_AT = "metrics.request_started_at"
 
 HTTP_REQUESTS_TOTAL = Counter(
     "http_requests_total",
@@ -58,8 +59,15 @@ CHECKOUT_AUTH_DURATION_SECONDS = Histogram(
     registry=METRICS_REGISTRY,
 )
 
+CHECKOUT_PRE_AUTH_DURATION_SECONDS = Histogram(
+    "checkout_pre_auth_duration_seconds",
+    "Time from HTTP middleware entry to checkout authentication, including preparation and waits.",
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1.0, 2.5, 5.0, 10.0),
+    registry=METRICS_REGISTRY,
+)
+
 _HISTOGRAM_BUCKET_PATTERN = re.compile(
-    r"^(?P<name>checkout_(?:auth|phase)_duration_seconds)_bucket"
+    r"^(?P<name>checkout_(?:pre_auth|auth|phase)_duration_seconds)_bucket"
     r"(?:\{(?P<labels>[^}]*)\})?\s+(?P<count>\S+)$"
 )
 
@@ -70,6 +78,7 @@ class CheckoutMetricSnapshot:
 
     auth_buckets: dict[float, float]
     phase_buckets: dict[str, dict[float, float]]
+    pre_auth_buckets: dict[float, float]
 
 
 def record_sale_completed() -> None:
@@ -89,9 +98,15 @@ def record_checkout_auth_duration(elapsed_seconds: float) -> None:
     CHECKOUT_AUTH_DURATION_SECONDS.observe(elapsed_seconds)
 
 
+def record_checkout_pre_auth_duration(elapsed_seconds: float) -> None:
+    """Observe preparation and possible waits before canonical checkout authentication."""
+    CHECKOUT_PRE_AUTH_DURATION_SECONDS.observe(elapsed_seconds)
+
+
 def checkout_metric_snapshot(metrics: str) -> CheckoutMetricSnapshot:
     """Parse checkout histogram counters from a Prometheus exposition payload."""
     auth_buckets: dict[float, float] = {}
+    pre_auth_buckets: dict[float, float] = {}
     phase_buckets: dict[str, dict[float, float]] = {}
     for line in metrics.splitlines():
         match = _HISTOGRAM_BUCKET_PATTERN.match(line)
@@ -105,13 +120,19 @@ def checkout_metric_snapshot(metrics: str) -> CheckoutMetricSnapshot:
             continue
         bucket = math.inf if upper_bound == "+Inf" else float(upper_bound)
         count = float(match["count"])
+        if match["name"] == "checkout_pre_auth_duration_seconds":
+            pre_auth_buckets[bucket] = count
+            continue
         if match["name"] == "checkout_auth_duration_seconds":
             auth_buckets[bucket] = count
             continue
         phase = labels.get("phase", "").strip('"')
         if phase in CHECKOUT_PHASES:
             phase_buckets.setdefault(phase, {})[bucket] = count
-    return CheckoutMetricSnapshot(auth_buckets=auth_buckets, phase_buckets=phase_buckets)
+    return CheckoutMetricSnapshot(
+        auth_buckets=auth_buckets, phase_buckets=phase_buckets,
+        pre_auth_buckets=pre_auth_buckets,
+    )
 
 
 def _subtract_buckets(
@@ -139,6 +160,9 @@ def checkout_metric_delta(
     return CheckoutMetricSnapshot(
         auth_buckets=_subtract_buckets(before.auth_buckets, after.auth_buckets, "auth"),
         phase_buckets=phases,
+        pre_auth_buckets=_subtract_buckets(
+            before.pre_auth_buckets, after.pre_auth_buckets, "pre_auth"
+        ),
     )
 
 
@@ -153,6 +177,7 @@ class PrometheusMetricsMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         method = request.method
         start = time.perf_counter()
+        request.scope[HTTP_REQUEST_STARTED_AT] = start
         status_code = 500
         try:
             response: Response = await call_next(request)

@@ -25,8 +25,34 @@ with a dedicated `CollectorRegistry` and exposed via `GET /metrics` (controlled 
 | Metric | Type | Labels | Purpose |
 |---|---|---|---|
 | `http_requests_total` | Counter | `method`, `route`, `status_code` | Measures real traffic and error rates across all endpoints (including Agent/STT HTTP statuses) |
-| `http_request_duration_seconds` | Histogram | `method`, `route` | Measures real request latency (supports **NFR-01** checkout `p95 < 300 ms` and future voice/STT target `p95 < 5 s` including network and external provider) |
+| `http_request_duration_seconds` | Histogram | `method`, `route` | Measures server middleware latency until response headers are available; external client timing is required for **NFR-01** and end-to-end STT latency, including network |
 | `sales_completed_total` | Counter | *(none — global)* | Incremented strictly after `db.commit()` succeeds in `app/pos_ventas/internal/service.py` |
+| `checkout_pre_auth_duration_seconds` | Histogram | *(none)* | Canonical checkout: middleware entry to authentication dependency entry; includes request preparation and possible scheduling waits, not an isolated queue measurement |
+| `checkout_auth_duration_seconds` | Histogram | *(none)* | Canonical checkout authentication dependency, including JWT validation, user query and active-company validation; records rejected JWTs that enter this dependency too |
+| `checkout_phase_duration_seconds` | Histogram | `phase` | Fixed phases: `tenancy`, `sale_initialize`, `stock_lock`, `commit`; intervals include the work and waits inside each phase |
+
+### Checkout diagnostic interpretation
+
+- Authentication and pre-auth samples select only `POST /api/v1/ventas/{empresa_id}`.
+  FastAPI may expose `/ventas/{empresa_id}` as the included router template; the
+  request path is inspected to distinguish aliases but is never persisted as a label.
+  Rejections before the authentication dependency (for example a missing bearer
+  header) do not enter these histograms.
+- The capacity runner subtracts cumulative buckets before/after each load level
+  and saves reconstructed, allowlisted bucket snapshots as `*-metrics-*.prom`.
+  Each p95 is a bucket upper bound, not an exact percentile. Bounds cannot be
+  added or subtracted to attribute HTTP latency to an unmeasured interval.
+- Scrapes are not atomic across histogram families. The runner currently
+  samples immediately after Locust exits, without draining in-flight requests;
+  pre-auth, auth, commit and completed HTTP response counts can differ. These
+  interval deltas are diagnostic observations, not a matched request cohort.
+  Compare their sample counts before interpreting timings.
+- These registries are process-local. The one-worker diagnostic can use their
+  deltas; the two-worker diagnostic reports internal timings as `N/D` because
+  independent registries are not aggregated. HTTP timings still come from Locust.
+- Pre-auth, auth and internal phase measurements do not isolate connection-pool
+  acquisition, individual SQL queries, thread-pool scheduling or host CPU pressure.
+  They narrow the next investigation but do not prove a specific bottleneck.
 
 ### Cardinality and privacy guarantees
 

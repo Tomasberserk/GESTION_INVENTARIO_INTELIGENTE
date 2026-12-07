@@ -31,8 +31,9 @@ causa ni relajar el requisito.
 
 ## Diseño técnico seleccionado
 
-1. Se conserva `scripts/run_s4_6_locust.py` como benchmark canónico: solo
-   acepta 50 usuarios y 60 segundos para NFR-01.
+1. Se conserva `scripts/run_s4_6_locust.py` como benchmark canónico: exige
+   50 usuarios y usa 60 segundos por defecto para NFR-01; su CLI permite
+   modificar la duración y esta debe registrarse en la evidencia.
 2. Un runner nuevo, local y protegido, inicia únicamente procesos Uvicorn que
    creó él mismo, con `--workers 1` y `--workers 2`, y los detiene en `finally`.
    Reutiliza PostgreSQL con nombre de prueba validado y crea fixtures sintéticas
@@ -54,8 +55,9 @@ causa ni relajar el requisito.
 
 ## Alternativas consideradas
 
-1. **Perfil por capacidad y workers — seleccionada.** Distingue cola/capacidad
-   de tiempo dentro de aplicación, manteniendo la semántica transaccional.
+1. **Perfil por capacidad y workers — seleccionada.** Permite observar cómo
+   cambian HTTP y fases internas con la carga; no separa por sí solo cola,
+   consultas y capacidad del host. Mantiene la semántica transaccional.
 2. Subir de inmediato a dos workers. Se descarta: puede ocultar el cuello y
    no demuestra que funcione con el límite de recursos real.
 3. Quitar locks o cachear stock. Se descarta: reduciría garantías ACID y no
@@ -77,3 +79,35 @@ causa ni relajar el requisito.
 El equipo aprobó este diseño el 2026-12-06. La IA asistió en análisis y
 redacción; la interpretación del perfil y cualquier cambio de rendimiento
 posterior pertenecen al equipo humano.
+
+## Enmienda de observación S4-6D/F — 2026-12-07
+
+El usuario aprobó completar la observación antes de seleccionar una
+optimización. La primera matriz Docker dejó auth sin muestras incluso con un
+worker. La reproducción HTTP mostró que el router incluido expone la plantilla
+`/ventas/{empresa_id}`; el selector original solo admitía la plantilla con
+`/api/v1`. Se corrige la selección usando el path exclusivamente en memoria
+para excluir alias, sin modificar autorización ni respuestas.
+
+Además, `checkout_pre_auth_duration_seconds` mide desde entrada al middleware
+hasta inicio de la dependencia de autenticación mediante reloj monotónico en
+el scope ASGI. Incluye preparación y posibles esperas; no equivale a espera de
+pool, cola de hilos ni SQL individual. Las cuatro fases existentes permanecen
+intactas. Peticiones rechazadas antes de entrar a esa dependencia no se miden
+en auth/pre-auth.
+
+El runner guarda snapshots `.prom` reconstruidos con histogramas permitidos y
+labels finitas. Agrega `pre_auth_p95_bound_ms` a la tabla y mantiene `N/D` para
+tiempos internos con dos workers. Las cotas p95 no se suman ni restan; el CSV
+periódico y el HTML final de Locust se distinguen como fuentes. Se conserva el
+benchmark canónico de 60 s y su estado hasta una nueva ejecución válida.
+
+La captura al terminar Locust no espera a drenar peticiones y no es atómica
+entre familias de histogramas. Los deltas pueden contar solicitudes que aún
+no tienen respuesta registrada por Locust. Se revisan conteos junto a cotas y
+no se interpreta una diferencia de p95 como tiempo exacto de otra fase.
+
+Verificación: solicitudes HTTP reales (venta, JWT inválido y exclusión de
+GET/alias), deltas reproducibles sin PII, matriz Docker completa y regresión
+Linux con PostgreSQL y cobertura global/POS 80/90. Este alcance no autoriza
+cambiar pool, locks, consultas, índices ni workers de producción.

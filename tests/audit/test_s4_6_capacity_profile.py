@@ -91,6 +91,7 @@ def test_profile_row_uses_locust_and_delta_metrics_without_credentials(tmp_path:
     )
     before = "\n".join(
         [
+            'checkout_pre_auth_duration_seconds_bucket{le="0.5"} 4',
             'checkout_auth_duration_seconds_bucket{le="0.1"} 4',
             'checkout_auth_duration_seconds_bucket{le="0.3"} 4',
             *[
@@ -101,6 +102,7 @@ def test_profile_row_uses_locust_and_delta_metrics_without_credentials(tmp_path:
     )
     after = "\n".join(
         [
+            'checkout_pre_auth_duration_seconds_bucket{le="0.5"} 12',
             'checkout_auth_duration_seconds_bucket{le="0.1"} 12',
             'checkout_auth_duration_seconds_bucket{le="0.3"} 12',
             *[
@@ -125,6 +127,7 @@ def test_profile_row_uses_locust_and_delta_metrics_without_credentials(tmp_path:
     assert row["p95_ms"] == 300.0
     assert row["nfr01_status"] == "FAIL"
     assert row["auth_p95_bound_ms"] == 100.0
+    assert row["pre_auth_p95_bound_ms"] == 500.0
     assert row["commit_p95_bound_ms"] == 100.0
 
     _, markdown_path = profile_evidence_paths(tmp_path, "20261206T000000Z")
@@ -239,6 +242,9 @@ def test_profile_matrix_owns_only_its_children_and_deletes_every_fixture(
     ]
     assert all(process.terminated and process.waited for process in processes)
     assert list(tmp_path.glob("fixture-*.json")) == []
+    snapshots = list(tmp_path.glob("*-metrics-*.prom"))
+    assert len(snapshots) == 8  # before/after for four single-worker levels only
+    assert all("-w1-" in path.name for path in snapshots)
 
 
 def test_profile_cli_routes_explicit_test_inputs_to_the_matrix(
@@ -357,3 +363,23 @@ def test_docker_internal_profile_has_an_explicit_nonproduction_signing_key() -> 
     profile_environment = config["services"]["capacity-profile"]["environment"]
 
     assert profile_environment["SECRET_KEY"] == "s4-6-capacity-profile-not-for-production"
+
+
+def test_saved_metric_snapshot_recalculates_pre_auth_without_dynamic_data(tmp_path):
+    from app.platform.metrics import checkout_metric_delta, checkout_metric_snapshot
+    from scripts.run_s4_6_capacity_profile import write_checkout_metric_snapshot
+
+    path = tmp_path / "safe.prom"
+    write_checkout_metric_snapshot(path, '\n'.join([
+        'checkout_pre_auth_duration_seconds_bucket{le="0.5"} 10',
+        'checkout_pre_auth_duration_seconds_bucket{le="+Inf"} 10',
+        'checkout_auth_duration_seconds_bucket{le="0.1"} 10',
+        'checkout_phase_duration_seconds_bucket{phase="commit",le="0.1"} 10',
+        'http_requests_total{route="/sensitive-user"} 1',
+        'checkout_phase_duration_seconds_bucket{phase="sensitive-user",le="0.1"} 1',
+    ]))
+    saved = path.read_text(encoding="utf-8")
+    assert "sensitive-user" not in saved
+    after = checkout_metric_snapshot(saved)
+    before = checkout_metric_snapshot('checkout_pre_auth_duration_seconds_bucket{le="0.5"} 3')
+    assert checkout_metric_delta(before, after).pre_auth_buckets[0.5] == 7

@@ -10,7 +10,11 @@ from app import models
 from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.database import get_db
 from app.models import RolUsuario
-from app.platform.metrics import record_checkout_auth_duration
+from app.platform.metrics import (
+    HTTP_REQUEST_STARTED_AT,
+    record_checkout_auth_duration,
+    record_checkout_pre_auth_duration,
+)
 from app.services.auth_service import ALGORITHM, SECRET_KEY
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/token")
@@ -18,9 +22,24 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/token")
 CHECKOUT_POST_ROUTE = "/api/v1/ventas/{empresa_id}"
 
 
-def is_checkout_post_route(method: str, route_template: str | None) -> bool:
+def is_checkout_post_route(
+    method: str, route_template: str | None, request_path: str | None = None
+) -> bool:
     """Return whether a routed request is the canonical POS checkout endpoint."""
-    return method == "POST" and route_template == CHECKOUT_POST_ROUTE
+    if method != "POST":
+        return False
+    if route_template == CHECKOUT_POST_ROUTE:
+        return True
+    # Included routers can expose the original template without their prefix.
+    # Inspect the path only to select the canonical route; never label it.
+    prefix = "/api/v1/ventas/"
+    return (
+        route_template == "/ventas/{empresa_id}"
+        and request_path is not None
+        and request_path.startswith(prefix)
+        and bool(request_path[len(prefix):])
+        and "/" not in request_path[len(prefix):]
+    )
 
 
 def get_current_user(
@@ -30,8 +49,17 @@ def get_current_user(
 ) -> models.Usuario:
     route = request.scope.get("route")
     route_template = getattr(route, "path", None)
-    record_checkout_auth = is_checkout_post_route(request.method, route_template)
+    request_path = request.scope.get("path", "")
+    root_path = request.scope.get("root_path", "").rstrip("/")
+    if root_path and request_path.startswith(root_path + "/"):
+        request_path = request_path[len(root_path):]
+    record_checkout_auth = is_checkout_post_route(
+        request.method, route_template, request_path
+    )
     started = time.perf_counter() if record_checkout_auth else None
+    arrived = request.scope.get(HTTP_REQUEST_STARTED_AT)
+    if started is not None and isinstance(arrived, (int, float)) and arrived <= started:
+        record_checkout_pre_auth_duration(started - arrived)
     _no_autenticado = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="No autenticado o token inválido",

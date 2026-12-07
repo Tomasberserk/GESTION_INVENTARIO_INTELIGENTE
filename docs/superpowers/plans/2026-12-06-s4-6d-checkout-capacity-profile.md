@@ -73,7 +73,7 @@ integral de regresión.
 ### Task 2: Protected capacity-profile runner
 
 **Files:**
-- Create: `scripts/run_s4_6_checkout_capacity_profile.py`
+- Create: `scripts/run_s4_6_capacity_profile.py`
 - Modify: `scripts/run_s4_6_locust.py` only to expose safe reusable helpers
 - Create: `tests/audit/test_s4_6_capacity_profile.py`
 
@@ -101,7 +101,7 @@ las métricas de fase/auth quedan `N/D` por registros en memoria independientes.
 ### Task 3: Evidence contract and controlled matrix execution
 
 **Files:**
-- Modify: `scripts/run_s4_6_checkout_capacity_profile.py`
+- Modify: `scripts/run_s4_6_capacity_profile.py`
 - Modify: `tests/audit/test_s4_6_capacity_profile.py`
 - Create: `docs/audits/evidence/s4-6d-checkout-capacity-<UTC>.{csv,md}` (generated)
 
@@ -131,6 +131,41 @@ las métricas de fase/auth quedan `N/D` por registros en memoria independientes.
   is strictly below 300 ms.
 - [ ] Request team approval before a worker, pool, query or index change; do
   not implement more than one optimisation in that follow-up task.
+
+## Continuación aprobada S4-6D/F — observación verificable
+
+Las Tasks 3/4 anteriores se ejecutaron mediante la continuación Docker privada
+documentada en `2026-12-06-s4-6d-docker-internal-profile.md` y `PLAN_ACTIVO.md`.
+La primera matriz se conserva como evidencia histórica; no se reemplazan sus
+valores faltantes por datos nuevos.
+
+- [x] Reproducir por HTTP la falta de auth: venta y JWT inválido fallan las
+  aserciones de incremento, mientras los alias se excluyen correctamente.
+- [x] Corregir selección de ruta y registrar preparación previa mediante
+  `checkout_pre_auth_duration_seconds`, sin cambiar el contrato de checkout.
+- [x] Guardar snapshots filtrados, calcular deltas y agregar pre-auth a la
+  matriz; verificar `pytest tests/audit/test_s4_6_capacity_profile.py tests/unit/test_checkout_capacity_metrics.py -q`.
+- [x] Verificar la integración HTTP y suite completa con PostgreSQL efímero:
+  `pytest tests -q -ra --cov=app --cov-fail-under=80` y
+  `coverage report --include=app/pos_ventas/* --fail-under=90`, con migraciones
+  previas y archivos de auditoría montados; preservar XML/JUnit.
+  Resultado: `205 passed`, 0 fallos/skips; cobertura global `84,38 %`, POS `95 %`;
+  `docs/audits/evidence/s4-6f-regression-2026-12-07-{junit,coverage}.xml`.
+- [x] Ejecutar `docker compose -p gestion_s4_6d -f docker-compose.s4-6d.yml up --abort-on-container-exit --exit-code-from capacity-profile`;
+  retirar el entorno con `down --volumes --remove-orphans` en `finally`.
+- [x] Recalcular cotas desde snapshots, documentar evidencia y límites en
+  trazabilidad/observabilidad/bitácora, y dejar la feature para revisión.
+
+Resultado S4-6D/F: ocho niveles completados con 0 fallos HTTP reportados y
+limpieza verificada. Matriz `s4-6d-checkout-capacity-2026-12-07T195547Z.md`:
+p95 a 50 usuarios `2.000/3.300 ms` (1/2 workers); 24 cotas internas recalculadas
+desde los 8 snapshots. Auth ya tiene datos; sus muestras no constituyen una
+cohorte idéntica a HTTP por solicitudes en curso al finalizar. Docker compartido
+con seis contenedores ajenos, 2 CPU/1,86 GiB. Próximo candidato: separar espera de
+conexión/SQL dentro de auth y estabilizar la ventana antes de optimizar. NFR-01
+sigue `FAIL`; no hubo push ni promoción. Segunda revisión IA: 0 críticos y
+0 importantes; corregida la advertencia del generador y `13 passed` finales.
+Faltan aceptación humana y CI remoto.
 
 ## Self-review
 

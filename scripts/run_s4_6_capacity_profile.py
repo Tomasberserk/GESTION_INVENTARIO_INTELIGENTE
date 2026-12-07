@@ -161,6 +161,7 @@ def build_profile_row(
         raise ValueError("La fila debe pertenecer a la matriz S4-6D aprobada.")
     checkout = locate_stats_row(stats_path, "POST", "/api/v1/ventas/:empresa_id")
     auth_p95_bound_ms: float | None = None
+    pre_auth_p95_bound_ms: float | None = None
     phase_bounds: dict[str, float | None] = {
         f"{phase}_p95_bound_ms": None for phase in sorted(CHECKOUT_PHASES)
     }
@@ -169,6 +170,7 @@ def build_profile_row(
             checkout_metric_snapshot(metrics_before), checkout_metric_snapshot(metrics_after)
         )
         auth_p95_bound_ms = p95_bucket_bound_ms(metric_delta.auth_buckets)
+        pre_auth_p95_bound_ms = p95_bucket_bound_ms(metric_delta.pre_auth_buckets)
         phase_bounds = {
             f"{phase}_p95_bound_ms": p95_bucket_bound_ms(
                 metric_delta.phase_buckets.get(phase, {})
@@ -188,6 +190,7 @@ def build_profile_row(
         "rps": float(checkout["Requests/s"]),
         "p50_ms": float(checkout["50%"]),
         "p95_ms": p95_ms,
+        "pre_auth_p95_bound_ms": pre_auth_p95_bound_ms,
         "auth_p95_bound_ms": auth_p95_bound_ms,
         **phase_bounds,
         "nfr01_status": status,
@@ -202,6 +205,7 @@ EVIDENCE_COLUMNS = (
     "rps",
     "p50_ms",
     "p95_ms",
+    "pre_auth_p95_bound_ms",
     "auth_p95_bound_ms",
     "tenancy_p95_bound_ms",
     "sale_initialize_p95_bound_ms",
@@ -229,14 +233,38 @@ def write_profile_evidence(
         "- Las fases son cotas superiores p95 de histogramas delta, no percentiles exactos.",
         "- NFR-01 se evalúa únicamente en filas de 50 usuarios y exige p95 estrictamente menor a 300 ms.",
         "",
-        "| workers | usuarios | solicitudes | fallos | RPS | p50 ms | p95 ms | auth p95 ≤ ms | tenancy p95 ≤ ms | init p95 ≤ ms | lock p95 ≤ ms | commit p95 ≤ ms | NFR-01 |",
-        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|",
+        "- Pre-auth mide desde entrada al middleware hasta autenticación: preparación y posibles esperas, no una cola aislada.",
+        "- Histogramas de un worker: snapshots filtrados antes/después en archivos .prom; dos workers: N/D por registros independientes.",
+        "- Las cotas p95 no se suman ni restan. HTTP proviene del CSV periódico de Locust; el HTML de cierre puede diferir.",
+        "- No hay drenaje de solicitudes al terminar Locust ni captura atómica entre histogramas: los conteos HTTP/pre-auth/auth/fases pueden diferir y no representan una cohorte idéntica.",
+        "",
+        "| workers | usuarios | solicitudes | fallos | RPS | p50 ms | p95 ms | pre-auth p95 ≤ ms | auth p95 ≤ ms | tenancy p95 ≤ ms | init p95 ≤ ms | lock p95 ≤ ms | commit p95 ≤ ms | NFR-01 |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|",
     ]
     for row in rows:
         values = ["N/D" if row[column] is None else str(row[column]) for column in EVIDENCE_COLUMNS]
         lines.append(f"| {' | '.join(values)} |")
     markdown_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return csv_path
+
+
+def write_checkout_metric_snapshot(path: Path, metrics: str) -> None:
+    """Reconstruct only approved histogram buckets, excluding dynamic labels and PII."""
+    snapshot = checkout_metric_snapshot(metrics)
+    groups = [
+        ("checkout_pre_auth_duration_seconds", "", snapshot.pre_auth_buckets),
+        ("checkout_auth_duration_seconds", "", snapshot.auth_buckets),
+        *[
+            ("checkout_phase_duration_seconds", f'phase="{phase}",', buckets)
+            for phase, buckets in sorted(snapshot.phase_buckets.items())
+        ],
+    ]
+    lines = []
+    for name, labels, buckets in groups:
+        for bound, count in sorted(buckets.items()):
+            bound_label = "+Inf" if math.isinf(bound) else str(bound)
+            lines.append(f'{name}_bucket{{{labels}le="{bound_label}"}} {count}')
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def run_locust_checkout(
@@ -314,6 +342,10 @@ def run_profile_matrix(
                     metrics_before = (
                         fetch_prometheus_metrics(target) if workers == 1 else None
                     )
+                    if metrics_before is not None:
+                        write_checkout_metric_snapshot(
+                            prefix.with_name(f"{prefix.name}-metrics-before.prom"), metrics_before
+                        )
                     run_locust_checkout(
                         target,
                         users,
@@ -325,6 +357,10 @@ def run_profile_matrix(
                     metrics_after = (
                         fetch_prometheus_metrics(target) if workers == 1 else None
                     )
+                    if metrics_after is not None:
+                        write_checkout_metric_snapshot(
+                            prefix.with_name(f"{prefix.name}-metrics-after.prom"), metrics_after
+                        )
                     rows.append(
                         build_profile_row(
                             workers=workers,
