@@ -1723,3 +1723,59 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 > **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
 > del runner y documentación de sus límites. La decisión de interpretar los
 > resultados y autorizar cualquier optimización sigue correspondiendo al equipo humano.
+
+### Ejecución S4-6D/E Tasks 3 y 4 — matriz real y handoff
+
+- La primera ejecución controlada reveló que la API no iniciaba dentro del
+  perfil: `SECRET_KEY` faltaba porque el Compose no debe heredar `.env`. Se
+  reprodujo el error, se añadió una prueba RED y se configuró una clave
+  explícitamente no productiva solo para `capacity-profile`; GREEN: `12 passed`
+  y Ruff en verde. No se modificó el despliegue normal, Render ni secretos.
+- La matriz real ejecutó los ocho niveles `1/2 workers × 1/10/25/50 usuarios`
+  con duración configurada de `30 s` cada uno contra PostgreSQL 16 efímero en `tmpfs`. Hubo `0`
+  fallos en todos los niveles. A 50 usuarios, 1 worker produjo `1,551`
+  solicitudes con p95 `1,400 ms`; 2 workers produjo `446` con p95 `2,100 ms`.
+  Por tanto NFR-01 permanece `FAIL` frente al requisito estricto `<300 ms`.
+- El `down --volumes --remove-orphans` dejó cero contenedores
+  `gestion_s4_6d`. La evidencia persistida se limitó a la matriz, CSV y reportes
+  de Locust; el escaneo de Markdown/CSV no detectó JWT, tokens ni credenciales.
+  Los HTML incluyen dependencias estáticas de Locust que contienen la palabra
+  genérica `token`, no material de autenticación del perfil.
+- La trazabilidad canónica registra el resultado. No se infirió causalidad de
+  las cotas de fase ni se aplicó una optimización: añadir workers no mejoró el
+  escenario de 50 usuarios. La única candidata posterior es instrumentar cola,
+  conexiones y consultas bajo 1 worker/50 usuarios y requiere aprobación humana
+  antes de cambiar código o arquitectura.
+- Revisión de evidencia: la matriz usa snapshots CSV periódicos; el HTML de
+  cierre puede incluir más solicitudes (1 worker/50 usuarios: 1.551 en CSV,
+  1.554 en HTML, mismo p95 de 1.400 ms). Auth quedó `N/D` también con 1 worker;
+  no se conservaron los snapshots Prometheus para recalcular las fases.
+  El último nivel tiene pausas de 11 s en su historial y el HTML delimita la
+  actividad en 14 s, aunque se solicitaron 30 s. No se infiere capacidad
+  certificada, una mejora frente a otro entorno ni causa del cuello de botella.
+  La corrida canónica de 60 s se mantiene en la trazabilidad junto al diagnóstico.
+- Verificación integral: la suite Windows se interrumpió tras quedar sin progreso
+  después de dos skips. En Linux, el primer intento terminó `190 passed / 10 failed`
+  porque se omitieron las migraciones previas y archivos de auditoría excluidos
+  de la imagen. Se corrigió exclusivamente la preparación de esa ejecución:
+  migraciones `001–015`, archivos canónicos montados en solo lectura y base
+  efímera. La repetición completa terminó **200 passed, 0 failed, 0 skipped**
+  en `112,19 s`, cobertura global **84,22 %** y paquete `pos_ventas` **95 %**
+  (124/130 statements; su servicio interno reporta 93 %).
+- Se conservaron `s4-6d-regression-2026-12-07-junit.xml` y
+  `s4-6d-regression-2026-12-07-coverage.xml` junto a la evidencia. Hubo 62
+  warnings de dependencias deprecadas y un aviso de coverage sobre el archivo
+  temporal de violación arquitectónica que su prueba crea y elimina. No hubo
+  fallos ni skips en la repetición final. El entorno usó Python `3.12.16`;
+  el perfil mantiene `python:3.12-slim`, por lo que no fija versión patch.
+- Revisión propia de diff, matriz y fuentes completada; revisión independiente
+  y CI remoto pendientes. El trabajo permanece en la feature; no se promovió
+  a `dev` ni a `main`.
+- Higiene de artefactos: se retiraron únicamente cuatro espacios de una línea
+  vacía en cada HTML generado por Locust para pasar `git diff --cached --check`.
+  Los datos embebidos, CSV y resultados medidos se conservaron intactos.
+
+> **Declaración de uso de IA:** La IA asistió en diagnóstico reproducible,
+> pruebas RED/GREEN, ejecución controlada y redacción de evidencia. La decisión
+> de aceptar el riesgo o autorizar una optimización posterior corresponde al
+> equipo humano.

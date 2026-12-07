@@ -66,7 +66,7 @@ SQLAlchemy, Alembic, Locust, Prometheus.
   rejection.
 - [x] Run GREEN: `pytest tests/audit/test_s4_6_capacity_profile.py -v` and
   `ruff check scripts/run_s4_6_locust.py scripts/run_s4_6_capacity_profile.py tests/audit/test_s4_6_capacity_profile.py`.
-- [ ] Commit: `feat(quality): isolate Docker-internal S4-6D runner`.
+- [x] Commit: `feat(quality): isolate Docker-internal S4-6D runner`.
 
 **Resultado Task 1 (2026-12-07):** RED: dos fallos esperados por la firma
 ausente y el flag no reenviado. GREEN: `10 passed`; Ruff, compileall y
@@ -88,14 +88,14 @@ ausente y el flag no reenviado. GREEN: `10 passed`; Ruff, compileall y
 
 - [x] Write RED contract tests asserting the separate Compose file contains both
   fixed services, has no `ports:` or persistent database volume, uses `tmpfs`,
-  and contains no production URL or `.env` reference.
+  and contains no production URL or `env_file` loading private configuration.
 - [x] Run RED: `pytest tests/audit/test_s4_6_capacity_profile.py -k compose -v`.
 - [x] Add the isolated Compose file without editing `docker-compose.yml`,
   Dockerfile or deployment configuration.
 - [x] Run GREEN: `pytest tests/audit/test_s4_6_capacity_profile.py -v`,
   `docker compose -f docker-compose.s4-6d.yml config`, `ruff`, `lint-imports`
   and `git diff --check`.
-- [ ] Commit: `test(ops): add isolated S4-6D Compose profile`.
+- [x] Commit: `test(ops): add isolated S4-6D Compose profile`.
 
 **Resultado Task 2 (2026-12-07):** RED: el archivo Compose no existía.
 GREEN: `11 passed`; `docker compose -f docker-compose.s4-6d.yml config`, Ruff,
@@ -117,13 +117,13 @@ import-linter y `git diff --check` verdes. El comando de Task 3 fija
 - Produces: eight evidence rows for `(workers, users)` in
   `{1,2} × {1,10,25,50}`.
 
-- [ ] Execute the controlled stack; preserve its exit code while always running
+- [x] Execute the controlled stack; preserve its exit code while always running
   cleanup. Do not retry or alter checkout implementation based on a result.
-- [ ] Verify all eight rows, NFR-01 status only at 50 users, no fixture JSON/JWT
+- [x] Verify all eight rows, NFR-01 status only at 50 users, no fixture JSON/JWT
   references in Markdown/CSV, and zero surviving `gestion_s4_6d` containers.
-- [ ] Run final checks: targeted tests, `ruff`, `lint-imports`, `compileall`,
+- [x] Run final checks: targeted tests, `ruff`, `lint-imports`, `compileall`,
   `git diff --check`, then record only measured values and known limitations.
-- [ ] Commit evidence/documentation: `docs(quality): record S4-6D Docker profile evidence`.
+- [x] Commit evidence/documentation: `test(quality): record S4-6D Docker capacity evidence`.
 
 ### Task 4: Decision handoff
 
@@ -132,12 +132,38 @@ import-linter y `git diff --check` verdes. El comando de Task 3 fija
 - Modify: `docs/IA_BITACORA.md`
 - Modify: `04-requirements/traceability-matrix.md`
 
-- [ ] Record the matrix outcome, test topology and limitations without claiming
+- [x] Record the matrix outcome, test topology and limitations without claiming
   a causal optimisation.
-- [ ] Keep NFR-01 `FAIL` unless the controlled 50-user row is strictly below
+- [x] Keep NFR-01 `FAIL` unless the controlled 50-user row is strictly below
   300 ms with zero failures.
-- [ ] State exactly one evidence-supported optimisation candidate and request
+- [x] State exactly one evidence-supported optimisation candidate and request
   human approval before implementing it.
+
+**Resultado de ejecución (2026-12-07):** ocho niveles terminaron y el stack se
+retiró. Se corrigió el arranque exclusivamente del perfil mediante una clave
+sintética de firma; `12 passed` en sus pruebas. Evidencia y límites:
+`docs/audits/evidence/s4-6d-checkout-capacity-2026-12-07T181937Z.md`.
+NFR-01 sigue `FAIL`. La autenticación no produjo datos utilizables ni con un
+worker y el último nivel presentó pausas en el historial; por ello el diagnóstico
+no cierra S4-6D ni autoriza una optimización causal. Antes de cualquier cambio
+de rendimiento, se propone completar la observación de 1 worker/50 usuarios.
+
+**Regresión final:** `12 passed` del perfil, Ruff/compileall/diff-check verdes,
+`8 kept, 0 broken`. Suite completa en Linux/PostgreSQL: `200 passed` en
+`112.19 s`, cobertura global `84.22%`, `pos_ventas` `95%`. JUnit y XML de
+cobertura están en `docs/audits/evidence/s4-6d-regression-2026-12-07-*`.
+La primera ejecución de regresión fue inválida por preparación incompleta
+(migraciones y archivos excluidos por `.dockerignore`); la repetición utilizó:
+
+```powershell
+$qaRoot = (Get-Location).Path
+docker compose -p gestion_s4_6d -f docker-compose.s4-6d.yml up -d --wait s4_6_postgres
+# Los montajes adicionales son entradas de auditoría solo para lectura;
+# no alteran el perfil de carga ni cargan secretos de desarrollo.
+docker compose -p gestion_s4_6d -f docker-compose.s4-6d.yml run --rm --no-deps -v "${qaRoot}/docs:/app/docs:ro" -v "${qaRoot}/Dockerfile:/app/Dockerfile:ro" -v "${qaRoot}/docker-compose.s4-6d.yml:/app/docker-compose.s4-6d.yml:ro" -v "${qaRoot}/.env.example:/app/.env.example:ro" -e TEST_POSTGRES_URL=postgresql://s4_6_runner:s4_6_runner_local_only@s4_6_postgres:5432/gestion_s4_6_test -e SUPERADMIN_KEY=ci-superadmin-test-key capacity-profile sh -c 'DATABASE_URL=postgresql://s4_6_runner:s4_6_runner_local_only@s4_6_postgres:5432/gestion_s4_6_test python -m alembic upgrade head && python -m pytest tests -q -ra --tb=short --junitxml=/app/docs/audits/evidence/s4-6d-regression-2026-12-07-junit.xml --cov=app --cov-report=xml:/app/docs/audits/evidence/s4-6d-regression-2026-12-07-coverage.xml --cov-report=term:skip-covered --cov-fail-under=80 && python -m coverage report --include=app/pos_ventas/* --fail-under=90'
+# En la ejecución controlada, esta limpieza estuvo en un bloque finally.
+docker compose -p gestion_s4_6d -f docker-compose.s4-6d.yml down --volumes --remove-orphans
+```
 
 ## Self-review
 

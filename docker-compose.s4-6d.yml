@@ -22,6 +22,8 @@ services:
     environment:
       PYTHONUNBUFFERED: "1"
       METRICS_ENABLED: "true"
+      # Deliberately non-production: this ephemeral diagnostic must not read .env.
+      SECRET_KEY: s4-6-capacity-profile-not-for-production
     volumes:
       - ./docs/audits/evidence:/app/docs/audits/evidence
     command:

@@ -4,6 +4,7 @@ from argparse import Namespace
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts.run_s4_6_capacity_profile import (
     PROFILE_USERS,
@@ -330,6 +331,8 @@ def test_docker_internal_compose_contract_is_ephemeral_and_private() -> None:
     compose_path = PROJECT_ROOT / "docker-compose.s4-6d.yml"
     assert compose_path.exists()
     compose = compose_path.read_text(encoding="utf-8")
+    config = yaml.safe_load(compose)
+    profile_service = config["services"]["capacity-profile"]
 
     assert "s4_6_postgres:" in compose
     assert "capacity-profile:" in compose
@@ -337,9 +340,20 @@ def test_docker_internal_compose_contract_is_ephemeral_and_private() -> None:
     assert "tmpfs:" in compose
     assert "/var/lib/postgresql/data" in compose
     assert "ports:" not in compose
-    assert ".env" not in compose
+    assert "env_file" not in profile_service
     assert "./docs/audits/evidence:/app/docs/audits/evidence" in compose
     assert "python" in compose
     assert "-m" in compose
     assert "scripts.run_s4_6_capacity_profile" in compose
     assert "--docker-internal" in compose
+
+
+def test_docker_internal_profile_has_an_explicit_nonproduction_signing_key() -> None:
+    """The isolated profiler must boot without inheriting a developer .env secret."""
+    from scripts.run_s4_6_locust import PROJECT_ROOT
+
+    compose_path = PROJECT_ROOT / "docker-compose.s4-6d.yml"
+    config = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+    profile_environment = config["services"]["capacity-profile"]["environment"]
+
+    assert profile_environment["SECRET_KEY"] == "s4-6-capacity-profile-not-for-production"

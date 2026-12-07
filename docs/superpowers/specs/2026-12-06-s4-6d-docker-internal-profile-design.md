@@ -1,6 +1,6 @@
 # Diseño propuesto — S4-6D: perfil Docker-interno
 
-**Estado:** Propuesto — requiere aprobación del equipo antes de implementar.
+**Estado:** Aprobado por el equipo e implementado; ejecución diagnóstica realizada el 2026-12-07. NFR-01 sigue `FAIL` y la medición de autenticación permanece pendiente.
 
 ## Intención
 
@@ -61,8 +61,10 @@ capacity-profile (runner) ── red privada Docker ── s4_6_postgres
 - Tras `down`, no quedan contenedores o datos del experimento; la evidencia
   fechada es la única salida persistente.
 
-## Decisión pendiente
+## Seguimiento
 
-Si el equipo aprueba este diseño, se redactará el plan atómico y se implementará
-en la rama feature. La IA asistió en el diagnóstico y esta propuesta; la
-aprobación y la lectura de resultados pertenecen al equipo humano.
+El plan atómico se implementó en la rama feature. La evidencia y sus límites
+están en `docs/audits/evidence/s4-6d-checkout-capacity-2026-12-07T181937Z.md`.
+La IA asistió en el diagnóstico, implementación y documentación; cualquier
+optimización de negocio o cambio de despliegue requiere una decisión posterior
+del equipo humano.
