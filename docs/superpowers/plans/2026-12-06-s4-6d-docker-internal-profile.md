@@ -86,16 +86,21 @@ ausente y el flag no reenviado. GREEN: `10 passed`; Ruff, compileall y
   on healthy `s4_6_postgres`, mounts only `./docs/audits/evidence` as output,
   and invokes `python -m scripts.run_s4_6_capacity_profile --docker-internal`.
 
-- [ ] Write RED contract tests asserting the separate Compose file contains both
+- [x] Write RED contract tests asserting the separate Compose file contains both
   fixed services, has no `ports:` or persistent database volume, uses `tmpfs`,
   and contains no production URL or `.env` reference.
-- [ ] Run RED: `pytest tests/audit/test_s4_6_capacity_profile.py -k compose -v`.
-- [ ] Add the isolated Compose file without editing `docker-compose.yml`,
+- [x] Run RED: `pytest tests/audit/test_s4_6_capacity_profile.py -k compose -v`.
+- [x] Add the isolated Compose file without editing `docker-compose.yml`,
   Dockerfile or deployment configuration.
-- [ ] Run GREEN: `pytest tests/audit/test_s4_6_capacity_profile.py -v`,
+- [x] Run GREEN: `pytest tests/audit/test_s4_6_capacity_profile.py -v`,
   `docker compose -f docker-compose.s4-6d.yml config`, `ruff`, `lint-imports`
   and `git diff --check`.
 - [ ] Commit: `test(ops): add isolated S4-6D Compose profile`.
+
+**Resultado Task 2 (2026-12-07):** RED: el archivo Compose no existía.
+GREEN: `11 passed`; `docker compose -f docker-compose.s4-6d.yml config`, Ruff,
+import-linter y `git diff --check` verdes. El comando de Task 3 fija
+`-p gestion_s4_6d`, por lo que su red no se cruza con el Compose ordinario.
 
 ### Task 3: Controlled matrix execution and evidence
 

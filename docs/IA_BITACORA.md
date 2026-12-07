@@ -1710,6 +1710,16 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 > implementación mínima y documentación. La aprobación del enfoque Docker y
 > cualquier decisión posterior de optimización corresponden al equipo humano.
 
+### Ejecución S4-6D/E Task 2 — Compose efímero privado
+
+- TDD RED: falló porque `docker-compose.s4-6d.yml` aún no existía.
+- TDD GREEN: `11 passed`; el Compose aislado declara únicamente
+  `s4_6_postgres` (PostgreSQL 16 con `tmpfs`) y `capacity-profile`, no declara
+  `ports` ni volumen de datos y solo monta `docs/audits/evidence/` como salida.
+- `docker compose config`, Ruff, import-linter (`8 kept`) y `git diff --check`
+  aprobaron. La futura ejecución fija `-p gestion_s4_6d`, aislando también la
+  red del diagnóstico respecto al Compose ordinario.
+
 > **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
 > del runner y documentación de sus límites. La decisión de interpretar los
 > resultados y autorizar cualquier optimización sigue correspondiendo al equipo humano.
