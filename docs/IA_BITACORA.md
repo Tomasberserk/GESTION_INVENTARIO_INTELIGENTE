@@ -1687,6 +1687,10 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   un puerto alto libre. No se intervino el proceso nativo ni se generó evidencia
   parcial. Una ejecución dentro de red Docker sería una topología distinta y
   requerirá aprobación explícita antes de modificar el diseño.
+- Con aprobación verbal para explorar la alternativa, se redactó la propuesta
+  `docs/superpowers/specs/2026-12-06-s4-6d-docker-internal-profile-design.md`.
+  Aún no se implementa: la aceptación del documento de diseño precede al plan
+  atómico y a cualquier cambio de Compose/runner.
 
 > **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
 > del runner y documentación de sus límites. La decisión de interpretar los
