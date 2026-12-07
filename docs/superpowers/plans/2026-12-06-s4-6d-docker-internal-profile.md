@@ -56,17 +56,22 @@ SQLAlchemy, Alembic, Locust, Prometheus.
 - Extends `run_profile_matrix(..., docker_internal: bool = False) -> Path`.
 - Adds CLI flag `--docker-internal` with a false default.
 
-- [ ] Write RED tests proving default validation rejects
+- [x] Write RED tests proving default validation rejects
   `postgresql://...@s4_6_postgres/...`, explicit mode accepts only
   `s4_6_postgres` plus a test-named database, and the CLI forwards the boolean
   into `run_profile_matrix`.
-- [ ] Run RED: `pytest tests/audit/test_s4_6_capacity_profile.py -k docker_internal -v`.
-- [ ] Implement the fixed-host allowlist and boolean propagation through the
+- [x] Run RED: `pytest tests/audit/test_s4_6_capacity_profile.py -k docker_internal -v`.
+- [x] Implement the fixed-host allowlist and boolean propagation through the
   runner/migration/Uvicorn launch path. Preserve every default local-host
   rejection.
-- [ ] Run GREEN: `pytest tests/audit/test_s4_6_capacity_profile.py -v` and
+- [x] Run GREEN: `pytest tests/audit/test_s4_6_capacity_profile.py -v` and
   `ruff check scripts/run_s4_6_locust.py scripts/run_s4_6_capacity_profile.py tests/audit/test_s4_6_capacity_profile.py`.
 - [ ] Commit: `feat(quality): isolate Docker-internal S4-6D runner`.
+
+**Resultado Task 1 (2026-12-07):** RED: dos fallos esperados por la firma
+ausente y el flag no reenviado. GREEN: `10 passed`; Ruff, compileall y
+`git diff --check` verdes. El hostname Docker está fijado a
+`s4_6_postgres`, nunca queda habilitado por defecto y no altera rutas locales.
 
 ### Task 2: Ephemeral Compose profile contract
 

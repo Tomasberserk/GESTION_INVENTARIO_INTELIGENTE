@@ -1696,6 +1696,20 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
   implementación permanece pendiente de revisión de ese plan y aplicará TDD,
   limpieza obligatoria y bitácora antes de producir evidencia.
 
+### Ejecución S4-6D/E Task 1 — excepción Docker cerrada
+
+- TDD RED: `2 failed` por `allow_docker_internal` inexistente y porque el CLI
+  no reenviaba el permiso explícito.
+- TDD GREEN: `10 passed`; se añadió un allowlist fijo para `s4_6_postgres`
+  exclusivamente con `--docker-internal`. El modo ordinario sigue rechazando
+  todos los hosts Docker/remotos, y las bases sin `test`/`s4_6`/`locust`.
+- Ruff, `compileall` y `git diff --check` aprobaron. No se modificó código de
+  negocio, despliegue normal ni configuración de Render.
+
+> **Declaración de uso de IA:** La IA asistió en el diseño de pruebas,
+> implementación mínima y documentación. La aprobación del enfoque Docker y
+> cualquier decisión posterior de optimización corresponden al equipo humano.
+
 > **Declaración de uso de IA:** La IA asistió en pruebas RED/GREEN, implementación
 > del runner y documentación de sus límites. La decisión de interpretar los
 > resultados y autorizar cualquier optimización sigue correspondiendo al equipo humano.

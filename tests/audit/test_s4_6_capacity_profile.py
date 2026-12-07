@@ -189,7 +189,10 @@ def test_profile_matrix_owns_only_its_children_and_deletes_every_fixture(
     monkeypatch.setattr(profile, "run_migrations", lambda url: events.append(("migrate", url)))
     monkeypatch.setattr(profile, "reserve_local_port", lambda: 8123)
 
-    def launch(port: int, workers: int, database_url: str) -> _OwnedProcess:
+    def launch(
+        port: int, workers: int, database_url: str, docker_internal: bool = False
+    ) -> _OwnedProcess:
+        del port, database_url, docker_internal
         process = _OwnedProcess()
         processes.append(process)
         events.append(("launch", workers))
@@ -252,6 +255,7 @@ def test_profile_cli_routes_explicit_test_inputs_to_the_matrix(
             evidence_dir=tmp_path,
             run_time="3s",
             spawn_rate=4,
+            docker_internal=False,
         ),
     )
     observed: dict[str, object] = {}
@@ -266,3 +270,54 @@ def test_profile_cli_routes_explicit_test_inputs_to_the_matrix(
     assert observed["database_url"] == "postgresql://localhost/gestion_s4_6_test"
     assert observed["run_time"] == "3s"
     assert str(evidence) in capsys.readouterr().out
+
+
+def test_docker_internal_database_host_requires_explicit_flag() -> None:
+    """Only the fixed Compose service is eligible for the opt-in Docker path."""
+    from scripts.run_s4_6_locust import validate_test_database_url
+
+    docker_url = "postgresql://s4_6_runner:test@s4_6_postgres:5432/gestion_s4_6_test"
+    with pytest.raises(ValueError, match="PostgreSQL local"):
+        validate_test_database_url(docker_url)
+
+    assert (
+        validate_test_database_url(docker_url, allow_docker_internal=True) == docker_url
+    )
+    with pytest.raises(ValueError, match="s4_6_postgres"):
+        validate_test_database_url(
+            "postgresql://s4_6_runner:test@postgres:5432/gestion_s4_6_test",
+            allow_docker_internal=True,
+        )
+    with pytest.raises(ValueError, match="test, s4_6 o locust"):
+        validate_test_database_url(
+            "postgresql://s4_6_runner:test@s4_6_postgres:5432/gestion_neiva",
+            allow_docker_internal=True,
+        )
+
+
+def test_profile_cli_forwards_docker_internal_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The broader database host is impossible without an explicit CLI choice."""
+    import scripts.run_s4_6_capacity_profile as profile
+
+    monkeypatch.setattr(
+        profile,
+        "parse_args",
+        lambda: Namespace(
+            database_url="postgresql://s4_6_runner:test@s4_6_postgres/gestion_s4_6_test",
+            evidence_dir=tmp_path,
+            run_time="3s",
+            spawn_rate=4,
+            docker_internal=True,
+        ),
+    )
+    observed: dict[str, object] = {}
+    monkeypatch.setattr(
+        profile,
+        "run_profile_matrix",
+        lambda **kwargs: observed.update(kwargs) or tmp_path / "evidence.md",
+    )
+
+    assert profile.main() == 0
+    assert observed["docker_internal"] is True

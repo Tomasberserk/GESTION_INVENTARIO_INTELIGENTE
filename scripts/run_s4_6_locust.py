@@ -23,6 +23,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+DOCKER_INTERNAL_TEST_HOST = "s4_6_postgres"
 TEST_DATABASE_NAME = re.compile(r"(?:test|s4[_-]?6|locust)", re.IGNORECASE)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CHECKOUT_PHASES = frozenset({"tenancy", "sale_initialize", "stock_lock", "commit"})
@@ -48,12 +49,17 @@ def validate_local_http_target(value: str) -> str:
     return value.rstrip("/")
 
 
-def validate_test_database_url(value: str) -> str:
+def validate_test_database_url(value: str, *, allow_docker_internal: bool = False) -> str:
     """Reject remote and non-test PostgreSQL URLs before migrations can run."""
     parsed = urlparse(value)
     if parsed.scheme not in {"postgres", "postgresql"}:
         raise ValueError("DATABASE_URL debe usar el esquema PostgreSQL.")
-    if parsed.hostname not in LOCAL_HOSTS:
+    allowed_hosts = LOCAL_HOSTS | ({DOCKER_INTERNAL_TEST_HOST} if allow_docker_internal else set())
+    if parsed.hostname not in allowed_hosts:
+        if allow_docker_internal:
+            raise ValueError(
+                f"Docker interno solo permite el host {DOCKER_INTERNAL_TEST_HOST}."
+            )
         raise ValueError("DATABASE_URL debe apuntar a PostgreSQL local.")
     database_name = parsed.path.lstrip("/")
     if not TEST_DATABASE_NAME.search(database_name):

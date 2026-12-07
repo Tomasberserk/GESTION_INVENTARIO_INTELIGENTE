@@ -71,10 +71,10 @@ def reserve_local_port() -> int:
 
 
 def launch_local_uvicorn(
-    port: int, workers: int, database_url: str
+    port: int, workers: int, database_url: str, docker_internal: bool = False
 ) -> subprocess.Popen[str]:
     """Launch a local test API and return its concrete child-process handle."""
-    validate_test_database_url(database_url)
+    validate_test_database_url(database_url, allow_docker_internal=docker_internal)
     if workers not in PROFILE_WORKERS:
         raise ValueError(f"Workers permitidos: {PROFILE_WORKERS}.")
     if not 1024 <= port <= 65535:
@@ -283,9 +283,12 @@ def run_profile_matrix(
     run_time: str,
     spawn_rate: int,
     stamp: str | None = None,
+    docker_internal: bool = False,
 ) -> Path:
     """Measure the approved local matrix and return its credential-free summary."""
-    database_url = validate_test_database_url(database_url)
+    database_url = validate_test_database_url(
+        database_url, allow_docker_internal=docker_internal
+    )
     validate_profile_matrix(PROFILE_USERS, PROFILE_WORKERS)
     if spawn_rate <= 0:
         raise ValueError("El spawn rate debe ser mayor que cero.")
@@ -298,7 +301,9 @@ def run_profile_matrix(
     for workers in PROFILE_WORKERS:
         port = reserve_local_port()
         target = f"http://127.0.0.1:{port}"
-        process = launch_local_uvicorn(port, workers, database_url)
+        process = launch_local_uvicorn(
+            port, workers, database_url, docker_internal=docker_internal
+        )
         try:
             wait_for_live_health(target)
             for users in PROFILE_USERS:
@@ -349,6 +354,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--run-time", default="30s", help="Duración por nivel de carga.")
     parser.add_argument("--spawn-rate", type=int, default=10)
+    parser.add_argument(
+        "--docker-internal",
+        action="store_true",
+        help="Permite exclusivamente s4_6_postgres dentro del Compose diagnóstico.",
+    )
     return parser.parse_args()
 
 
@@ -360,6 +370,7 @@ def main() -> int:
         evidence_dir=args.evidence_dir,
         run_time=args.run_time,
         spawn_rate=args.spawn_rate,
+        docker_internal=args.docker_internal,
     )
     print(f"Perfil S4-6D finalizado. Evidencia: {evidence}")
     return 0
